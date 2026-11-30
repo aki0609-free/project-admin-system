@@ -8,7 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.InputStream;
-import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.DefaultApplicationArguments;
@@ -18,17 +18,17 @@ import com.project.backend.features.system.report.service.builder.ReportTemplate
 
 class BundledReportTemplateInitializerTest {
 
-    private static final List<String> TEMPLATE_FILES = List.of(
-            "monthly_pay_slip.jrxml",
-            "daily_pay_slip.jrxml",
-            "monthly_invoice_pattern_1.jrxml",
-            "monthly_invoice_pattern_2.jrxml",
-            "monthly_invoice_pattern_3.jrxml",
-            "monthly_order_form.jrxml",
-            "daily_work_order.jrxml",
-            "envelope_naga3.jrxml",
-            "envelope_kaku2.jrxml",
-            "monthly_labor_cost_list.xlsx"
+    private static final Map<String, String> TEMPLATE_FILES = Map.of(
+            "monthly_pay_slip.jrxml", "monthly_pay_slip.jrxml",
+            "daily_pay_slip.jrxml", "daily_pay_slip.jrxml",
+            "monthly_invoice_pattern_1.jrxml", "monthly_invoice_pattern_1.jrxml",
+            "monthly_invoice_pattern_2.jrxml", "monthly_invoice_pattern_2.jrxml",
+            "monthly_invoice_pattern_3.jrxml", "monthly_invoice_pattern_3.jrxml",
+            "monthly_order_form.jrxml", "monthly_order_form.jrxml",
+            "daily_work_order_v2.jrxml", "daily_work_order.jrxml",
+            "envelope_naga3.jrxml", "envelope_naga3.jrxml",
+            "envelope_kaku2.jrxml", "envelope_kaku2.jrxml",
+            "monthly_labor_cost_list.xlsx", "monthly_labor_cost_list.xlsx"
     );
 
     private final StorageService storageService =
@@ -49,7 +49,7 @@ class BundledReportTemplateInitializerTest {
 
         initializer.run(new DefaultApplicationArguments());
 
-        for (String fileName : TEMPLATE_FILES) {
+        for (String fileName : TEMPLATE_FILES.keySet()) {
             String contentType = fileName.endsWith(".xlsx")
                     ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                     : "application/xml";
@@ -68,7 +68,7 @@ class BundledReportTemplateInitializerTest {
 
         initializer.run(new DefaultApplicationArguments());
 
-        for (String fileName : TEMPLATE_FILES) {
+        for (String fileName : TEMPLATE_FILES.keySet()) {
             String contentType = fileName.endsWith(".xlsx")
                     ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                     : "application/xml";
@@ -82,7 +82,7 @@ class BundledReportTemplateInitializerTest {
     }
 
     private void stubTemplatePaths(boolean exists) {
-        for (String fileName : TEMPLATE_FILES) {
+        for (String fileName : TEMPLATE_FILES.keySet()) {
             String key = "reports/" + fileName;
             when(keyBuilder.build(fileName)).thenReturn(key);
             when(storageService.exists(key)).thenReturn(exists);

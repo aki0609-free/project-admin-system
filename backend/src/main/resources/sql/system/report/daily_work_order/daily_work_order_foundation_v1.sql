@@ -260,7 +260,7 @@ INSERT INTO report_master (
     use_signature, preview_enabled, active_flag
 ) VALUES (
     @tenant_id, @now, @now,
-    'DAILY_WORK_ORDER', '作業証明伝票', 'daily_work_order.jrxml',
+    'DAILY_WORK_ORDER', '作業証明伝票', 'daily_work_order_v2.jrxml',
     'daily_work_order', 'daily_work_order_input', 'daily_work_order_render_output',
     'vw_daily_work_order_render_source', NULL,
     'PROCEDURE', NULL, 'sp_daily_work_order_prepare',
@@ -370,7 +370,7 @@ INSERT INTO operation_report_preview (
     'PREPARATION', 'DAILY_WORK_ORDER', '作業証明伝票',
     'PRINT_DAILY_WORK_ORDER',
     'vw_daily_work_order_render_source', 'target_date', 'targetDate',
-    'daily_work_order.jrxml',
+    'daily_work_order_v2.jrxml',
     'documents/templates/reports/html/DAILY_WORK_ORDER/v2/template.html', 2,
     'customer_name, site_name, page_no',
     10, TRUE, 'PDF'

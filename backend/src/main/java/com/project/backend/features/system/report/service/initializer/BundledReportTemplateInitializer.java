@@ -29,17 +29,20 @@ public class BundledReportTemplateInitializer implements ApplicationRunner {
             BundledReportTemplateInitializer.class
     );
 
-    private static final List<String> BUNDLED_TEMPLATES = List.of(
-            "monthly_pay_slip.jrxml",
-            "daily_pay_slip.jrxml",
-            "monthly_invoice_pattern_1.jrxml",
-            "monthly_invoice_pattern_2.jrxml",
-            "monthly_invoice_pattern_3.jrxml",
-            "monthly_order_form.jrxml",
-            "daily_work_order.jrxml",
-            "envelope_naga3.jrxml",
-            "envelope_kaku2.jrxml",
-            "monthly_labor_cost_list.xlsx"
+    private static final List<TemplateDefinition> BUNDLED_TEMPLATES = List.of(
+            TemplateDefinition.sameName("monthly_pay_slip.jrxml"),
+            TemplateDefinition.sameName("daily_pay_slip.jrxml"),
+            TemplateDefinition.sameName("monthly_invoice_pattern_1.jrxml"),
+            TemplateDefinition.sameName("monthly_invoice_pattern_2.jrxml"),
+            TemplateDefinition.sameName("monthly_invoice_pattern_3.jrxml"),
+            TemplateDefinition.sameName("monthly_order_form.jrxml"),
+            new TemplateDefinition(
+                    "daily_work_order_v2.jrxml",
+                    "daily_work_order.jrxml"
+            ),
+            TemplateDefinition.sameName("envelope_naga3.jrxml"),
+            TemplateDefinition.sameName("envelope_kaku2.jrxml"),
+            TemplateDefinition.sameName("monthly_labor_cost_list.xlsx")
     );
 
     private final StorageService storageService;
@@ -50,13 +53,13 @@ public class BundledReportTemplateInitializer implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        for (String fileName : BUNDLED_TEMPLATES) {
-            initializeIfMissing(fileName);
+        for (TemplateDefinition definition : BUNDLED_TEMPLATES) {
+            initializeIfMissing(definition);
         }
     }
 
-    private void initializeIfMissing(String fileName) {
-        String storageKey = keyBuilder.build(fileName);
+    private void initializeIfMissing(TemplateDefinition definition) {
+        String storageKey = keyBuilder.build(definition.storageFileName());
 
         if (storageService.exists(storageKey) && !overwriteExisting) {
             log.info(
@@ -67,13 +70,13 @@ public class BundledReportTemplateInitializer implements ApplicationRunner {
         }
 
         ClassPathResource resource = new ClassPathResource(
-                "reports/" + fileName
+                "reports/" + definition.classpathFileName()
         );
 
         if (!resource.exists()) {
             throw new IllegalStateException(
                     "Bundled report template is missing. fileName="
-                            + fileName
+                            + definition.classpathFileName()
             );
         }
 
@@ -82,7 +85,7 @@ public class BundledReportTemplateInitializer implements ApplicationRunner {
                     storageKey,
                     inputStream,
                     resource.contentLength(),
-                    contentType(fileName)
+                    contentType(definition.storageFileName())
             );
             log.info(
                     "Bundled report template {}. key={}",
@@ -103,5 +106,14 @@ public class BundledReportTemplateInitializer implements ApplicationRunner {
             return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
         }
         return "application/xml";
+    }
+
+    private record TemplateDefinition(
+            String storageFileName,
+            String classpathFileName
+    ) {
+        private static TemplateDefinition sameName(String fileName) {
+            return new TemplateDefinition(fileName, fileName);
+        }
     }
 }
