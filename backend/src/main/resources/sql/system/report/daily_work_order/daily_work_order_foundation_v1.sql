@@ -362,7 +362,8 @@ INSERT INTO operation_report_preview (
     tenant_id, created_at, updated_at,
     operation_type, report_code, report_name, job_code,
     table_name, filter_column_name, target_param_name,
-    template_name, order_by, display_order,
+    template_name, html_template_key, html_template_version,
+    order_by, display_order,
     active_flag, output_type
 ) VALUES (
     @tenant_id, @now, @now,
@@ -370,6 +371,7 @@ INSERT INTO operation_report_preview (
     'PRINT_DAILY_WORK_ORDER',
     'vw_daily_work_order_render_source', 'target_date', 'targetDate',
     'daily_work_order.jrxml',
+    'documents/templates/reports/html/DAILY_WORK_ORDER/v2/template.html', 2,
     'customer_name, site_name, page_no',
     10, TRUE, 'PDF'
 )
@@ -380,6 +382,8 @@ ON DUPLICATE KEY UPDATE
     filter_column_name = VALUES(filter_column_name),
     target_param_name = VALUES(target_param_name),
     template_name = VALUES(template_name),
+    html_template_key = VALUES(html_template_key),
+    html_template_version = VALUES(html_template_version),
     order_by = VALUES(order_by),
     display_order = VALUES(display_order),
     active_flag = VALUES(active_flag),

@@ -19,22 +19,31 @@ import com.project.backend.features.system.report.service.builder.ReportHtmlTemp
 
 class BundledReportHtmlTemplateInitializerTest {
 
-    private static final Map<String, TemplateKey> TEMPLATE_KEYS = Map.of(
-            "DAILY_LABOR_COST_PREVIEW",
-            new TemplateKey(1, "documents/templates/reports/html/"
-                    + "DAILY_LABOR_COST_PREVIEW/v1/template.html"),
-            "DAILY_PAYMENT_PREPARATION",
-            new TemplateKey(1, "documents/templates/reports/html/"
-                    + "DAILY_PAYMENT_PREPARATION/v1/template.html"),
-            "DAILY_PAY_SLIP",
-            new TemplateKey(2, "documents/templates/reports/html/"
-                    + "DAILY_PAY_SLIP/v2/template.html"),
-            "MONTHLY_PAY_SLIP",
-            new TemplateKey(3, "documents/templates/reports/html/"
-                    + "MONTHLY_PAY_SLIP/v3/template.html"),
-            "MONTHLY_INVOICE",
-            new TemplateKey(2, "documents/templates/reports/html/"
-                    + "MONTHLY_INVOICE/v2/template.html")
+    private static final Map<String, TemplateKey> TEMPLATE_KEYS = Map.ofEntries(
+            Map.entry(
+                    "DAILY_LABOR_COST_PREVIEW",
+                    new TemplateKey(1, "documents/templates/reports/html/"
+                            + "DAILY_LABOR_COST_PREVIEW/v1/template.html")),
+            Map.entry(
+                    "DAILY_PAYMENT_PREPARATION",
+                    new TemplateKey(1, "documents/templates/reports/html/"
+                            + "DAILY_PAYMENT_PREPARATION/v1/template.html")),
+            Map.entry(
+                    "DAILY_PAY_SLIP",
+                    new TemplateKey(2, "documents/templates/reports/html/"
+                            + "DAILY_PAY_SLIP/v2/template.html")),
+            Map.entry(
+                    "DAILY_WORK_ORDER",
+                    new TemplateKey(2, "documents/templates/reports/html/"
+                            + "DAILY_WORK_ORDER/v2/template.html")),
+            Map.entry(
+                    "MONTHLY_PAY_SLIP",
+                    new TemplateKey(3, "documents/templates/reports/html/"
+                            + "MONTHLY_PAY_SLIP/v3/template.html")),
+            Map.entry(
+                    "MONTHLY_INVOICE",
+                    new TemplateKey(2, "documents/templates/reports/html/"
+                            + "MONTHLY_INVOICE/v2/template.html"))
     );
 
     private final StorageService storageService =

@@ -47,6 +47,11 @@ public class BundledReportHtmlTemplateInitializer
                     "daily_pay_slip.html"
             ),
             new TemplateDefinition(
+                    "DAILY_WORK_ORDER",
+                    2,
+                    "daily_work_order.html"
+            ),
+            new TemplateDefinition(
                     "MONTHLY_PAY_SLIP",
                     3,
                     "monthly_pay_slip.html"
