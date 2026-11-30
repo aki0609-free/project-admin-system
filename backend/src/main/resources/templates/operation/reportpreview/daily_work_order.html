@@ -79,8 +79,8 @@
         min-width: 900px;
     }
 
-    .work-detail-table {
-        min-width: 720px;
+    .dispatch-table {
+        min-width: 760px;
     }
 
     thead th {
@@ -146,16 +146,6 @@
         text-align: center;
     }
 
-    .note {
-        width: 200px;
-        white-space: normal;
-    }
-
-    .work {
-        min-width: 280px;
-        white-space: normal;
-    }
-
     .empty {
         padding: 32px;
         text-align: center;
@@ -184,7 +174,7 @@
     </section>
 
     <section class="preview-section">
-        <h2 class="section-title">配置・配車情報</h2>
+        <h2 class="section-title">従業員配置</h2>
         <div class="table-wrapper">
         <table class="placement-table">
             <thead>
@@ -193,48 +183,7 @@
                 <th class="code">社員コード</th>
                 <th class="name">氏名</th>
                 <th class="customer">得意先</th>
-                <th class="site">現場</th>
-                <th class="distance">距離(km)</th>
-                <th class="vehicle">車両</th>
-            </tr>
-            </thead>
-
-            <tbody>
-            <tr th:if="${rows == null || rows.isEmpty()}">
-                <td colspan="7" class="empty">表示するデータがありません。</td>
-            </tr>
-
-            <tr th:each="row, stat : ${rows}">
-                <td class="number" th:text="${stat.count}"></td>
-                <td th:text="${row['employee_code']}"></td>
-                <td th:text="${row['employee_name']}"></td>
-                <td th:text="${row['customer_name']}"></td>
-                <td th:text="${row['site_name']}"></td>
-                <td
-                    class="distance"
-                    th:text="${row['distance_from_company_km'] != null ? row['distance_from_company_km'] + ' km' : ''}"
-                ></td>
-                <td 
-                    class="vehicle" 
-                    th:text="${row['vehicle_count'] != null ? row['vehicle_count'] + ' 台' : ''}"
-                ></td>
-            </tr>
-            </tbody>
-        </table>
-        </div>
-    </section>
-
-    <section class="preview-section">
-        <h2 class="section-title">備考・作業内容</h2>
-        <div class="table-wrapper">
-        <table class="work-detail-table">
-            <thead>
-            <tr>
-                <th class="number">No</th>
-                <th class="code">社員コード</th>
-                <th class="name">氏名</th>
-                <th class="note">備考</th>
-                <th class="work">作業内容</th>
+                <th class="site">現場名</th>
             </tr>
             </thead>
 
@@ -247,8 +196,48 @@
                 <td class="number" th:text="${stat.count}"></td>
                 <td th:text="${row['employee_code']}"></td>
                 <td th:text="${row['employee_name']}"></td>
-                <td class="note" th:text="${row['note']}"></td>
-                <td class="work" th:text="${row['work_description']}"></td>
+                <td th:text="${row['customer_name']}"></td>
+                <td th:text="${row['site_name']}"></td>
+            </tr>
+            </tbody>
+        </table>
+        </div>
+    </section>
+
+    <section class="preview-section">
+        <h2 class="section-title">現場・配車情報</h2>
+        <div class="table-wrapper">
+        <table class="dispatch-table">
+            <thead>
+            <tr>
+                <th class="number">No</th>
+                <th class="customer">得意先</th>
+                <th class="site">現場名</th>
+                <th class="distance">距離(km)</th>
+                <th class="vehicle">車両</th>
+            </tr>
+            </thead>
+
+            <tbody>
+            <tr th:if="${rows == null || rows.isEmpty()}">
+                <td colspan="5" class="empty">表示するデータがありません。</td>
+            </tr>
+
+            <tr
+                th:each="row : ${rows}"
+                th:if="${row['worker_row_no'] == 1}"
+            >
+                <td class="number" th:text="${row['dispatch_row_no']}"></td>
+                <td th:text="${row['customer_name']}"></td>
+                <td th:text="${row['site_name']}"></td>
+                <td
+                    class="distance"
+                    th:text="${row['distance_from_company_km'] != null ? row['distance_from_company_km'] + ' km' : ''}"
+                ></td>
+                <td
+                    class="vehicle"
+                    th:text="${row['vehicle_count'] != null ? row['vehicle_count'] + ' 台' : ''}"
+                ></td>
             </tr>
             </tbody>
         </table>

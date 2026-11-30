@@ -48,7 +48,7 @@ public class BundledReportHtmlTemplateInitializer
             ),
             new TemplateDefinition(
                     "DAILY_WORK_ORDER",
-                    2,
+                    3,
                     "daily_work_order.html"
             ),
             new TemplateDefinition(

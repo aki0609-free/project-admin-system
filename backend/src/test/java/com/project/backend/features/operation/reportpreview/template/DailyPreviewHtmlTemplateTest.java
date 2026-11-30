@@ -181,30 +181,50 @@ class DailyPreviewHtmlTemplateTest {
     void rendersDailyWorkOrderAsTwoReadableTables() throws Exception {
         String html = renderRows(
                 "daily_work_order.html",
-                List.of(Map.ofEntries(
-                        Map.entry("employee_code", "E001"),
-                        Map.entry("employee_name", "山田太郎"),
-                        Map.entry("customer_name", "検証建設株式会社"),
-                        Map.entry("site_name", "第一工事現場"),
-                        Map.entry("distance_from_company_km", amount("12.5")),
-                        Map.entry("vehicle_count", 2),
-                        Map.entry("note", "安全確認済み"),
-                        Map.entry("work_description", "資材搬入と現場清掃")
-                )),
+                List.of(
+                        Map.ofEntries(
+                                Map.entry("employee_code", "E001"),
+                                Map.entry("employee_name", "山田太郎"),
+                                Map.entry("customer_name", "検証建設株式会社"),
+                                Map.entry("site_name", "第一工事現場"),
+                                Map.entry("distance_from_company_km", amount("12.5")),
+                                Map.entry("vehicle_count", 2),
+                                Map.entry("worker_row_no", 1),
+                                Map.entry("dispatch_row_no", 1),
+                                Map.entry("note", "安全確認済み"),
+                                Map.entry("work_description", "資材搬入と現場清掃")
+                        ),
+                        Map.ofEntries(
+                                Map.entry("employee_code", "E002"),
+                                Map.entry("employee_name", "佐藤次郎"),
+                                Map.entry("customer_name", "検証建設株式会社"),
+                                Map.entry("site_name", "第一工事現場"),
+                                Map.entry("distance_from_company_km", amount("12.5")),
+                                Map.entry("vehicle_count", 2),
+                                Map.entry("worker_row_no", 2),
+                                Map.entry("dispatch_row_no", 1),
+                                Map.entry("note", "誘導担当"),
+                                Map.entry("work_description", "車両誘導")
+                        )
+                ),
                 Map.of("targetDate", "2026-11-27")
         );
 
         assertThat(html)
                 .contains("作業証明伝票")
                 .contains("2026年11月27日")
-                .contains("配置・配車情報")
-                .contains("備考・作業内容")
-                .contains("E001", "山田太郎")
+                .contains("従業員配置")
+                .contains("現場・配車情報")
+                .contains("E001", "山田太郎", "E002", "佐藤次郎")
                 .contains("検証建設株式会社", "第一工事現場")
-                .contains("12.5 km", "2 台")
-                .contains("安全確認済み", "資材搬入と現場清掃")
+                .containsOnlyOnce("12.5 km")
+                .containsOnlyOnce("2 台")
+                .doesNotContain(
+                        "安全確認済み", "資材搬入と現場清掃",
+                        "誘導担当", "車両誘導"
+                )
                 .contains("class=\"placement-table\"")
-                .contains("class=\"work-detail-table\"")
+                .contains("class=\"dispatch-table\"")
                 .doesNotContain("th:text");
     }
 

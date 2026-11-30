@@ -34,8 +34,8 @@ class BundledReportHtmlTemplateInitializerTest {
                             + "DAILY_PAY_SLIP/v2/template.html")),
             Map.entry(
                     "DAILY_WORK_ORDER",
-                    new TemplateKey(2, "documents/templates/reports/html/"
-                            + "DAILY_WORK_ORDER/v2/template.html")),
+                    new TemplateKey(3, "documents/templates/reports/html/"
+                            + "DAILY_WORK_ORDER/v3/template.html")),
             Map.entry(
                     "MONTHLY_PAY_SLIP",
                     new TemplateKey(3, "documents/templates/reports/html/"

@@ -128,6 +128,14 @@ WITH active_company AS (
 )
 SELECT
     ranked.*,
+    DENSE_RANK() OVER (
+        PARTITION BY ranked.tenant_id, ranked.target_date
+        ORDER BY
+            COALESCE(ranked.customer_id, -1),
+            COALESCE(ranked.customer_site_id, -1),
+            ranked.customer_name,
+            ranked.site_name
+    ) AS dispatch_row_no,
     CASE
         WHEN ranked.worker_row_no = 1 THEN ranked.vehicle_count
         ELSE NULL
@@ -371,7 +379,7 @@ INSERT INTO operation_report_preview (
     'PRINT_DAILY_WORK_ORDER',
     'vw_daily_work_order_render_source', 'target_date', 'targetDate',
     'daily_work_order_v2.jrxml',
-    'documents/templates/reports/html/DAILY_WORK_ORDER/v2/template.html', 2,
+    'documents/templates/reports/html/DAILY_WORK_ORDER/v3/template.html', 3,
     'customer_name, site_name, page_no',
     10, TRUE, 'PDF'
 )
