@@ -138,6 +138,15 @@ class RuntimeSchemaAssetsIntegrationTest extends ContainerIntegrationTest {
                   AND preview.deleted_at IS NULL
                 """, Integer.class)).isEqualTo(1);
         assertThat(jdbcTemplate.queryForObject("""
+                SELECT preview.order_by
+                FROM operation_report_preview preview
+                WHERE preview.tenant_id = 'default'
+                  AND preview.report_code = 'DAILY_WORK_ORDER'
+                  AND preview.deleted_at IS NULL
+                """, String.class)).isEqualTo(
+                        "dispatch_row_no, worker_row_no"
+                );
+        assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*)
                 FROM information_schema.columns
                 WHERE table_schema = DATABASE()

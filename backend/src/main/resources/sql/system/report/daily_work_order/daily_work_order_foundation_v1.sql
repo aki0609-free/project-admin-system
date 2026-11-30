@@ -380,7 +380,7 @@ INSERT INTO operation_report_preview (
     'vw_daily_work_order_render_source', 'target_date', 'targetDate',
     'daily_work_order_v2.jrxml',
     'documents/templates/reports/html/DAILY_WORK_ORDER/v3/template.html', 3,
-    'customer_name, site_name, page_no',
+    'dispatch_row_no, worker_row_no',
     10, TRUE, 'PDF'
 )
 ON DUPLICATE KEY UPDATE
