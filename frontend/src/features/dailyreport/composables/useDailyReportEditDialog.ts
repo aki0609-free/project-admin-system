@@ -57,6 +57,7 @@ import {
   dailyReportSchema,
 } from '@/features/dailyreport/schemas/dailyReportSchema'
 import { useDailyReportInputItemsPreviewMutation } from '@/features/dailyreport/api/useDailyReportInputItemsPreviewMutation'
+import { mergeDailyReportPreviewItems } from '@/features/dailyreport/utils/dailyReportPreviewItems'
 import { useDailyReportEstimatedPayPreviewMutation } from '@/features/dailyreport/api/useDailyReportEstimatedPayPreviewMutation'
 import { toDailyReportSaveRequest } from '@/features/dailyreport/utils/dailyReportConverters'
 import { fetchDailyReportPreparationDefaults } from '@/features/dailyreport/api/fetchDailyReportPreparationDefaults'
@@ -126,6 +127,7 @@ export const useDailyReportEditDialog = (
   let preparationDefaultsSequence = 0
   let workDateSuggestionSequence = 0
   let paymentDateSuggestionSequence = 0
+  let preserveSavedPayrollItemsOnNextPreview = false
 
   let appliedPreparationDefaults: {
     employeeId: number
@@ -372,19 +374,19 @@ export const useDailyReportEditDialog = (
     applyingPayrollPreview.value = true
 
     try {
-      formModel.allowances =
-        response.allowances.map(item => ({
-          ...item,
-          amount: item.amount ?? 0,
-          overrideReason: item.overrideReason ?? '',
-        }))
+      formModel.allowances = mergeDailyReportPreviewItems(
+        formModel.allowances,
+        response.allowances,
+        preserveSavedPayrollItemsOnNextPreview,
+      )
 
-      formModel.deductions =
-        response.deductions.map(item => ({
-          ...item,
-          amount: item.amount ?? 0,
-          overrideReason: item.overrideReason ?? '',
-        }))
+      formModel.deductions = mergeDailyReportPreviewItems(
+        formModel.deductions,
+        response.deductions,
+        preserveSavedPayrollItemsOnNextPreview,
+      )
+
+      preserveSavedPayrollItemsOnNextPreview = false
     } finally {
       applyingPayrollPreview.value = false
     }
@@ -509,6 +511,7 @@ export const useDailyReportEditDialog = (
     applyingDetail.value = true
     saveError.value = ''
     paymentDateManuallyEdited.value = false
+    preserveSavedPayrollItemsOnNextPreview = false
 
     preparationDefaultsSequence += 1
     appliedPreparationDefaults = null
@@ -749,6 +752,7 @@ export const useDailyReportEditDialog = (
           formModel,
           toDailyReportForm(value),
         )
+        preserveSavedPayrollItemsOnNextPreview = true
 
         formModel.holidayWorkHours =
           nvl(formModel.holidayWorkHours)
