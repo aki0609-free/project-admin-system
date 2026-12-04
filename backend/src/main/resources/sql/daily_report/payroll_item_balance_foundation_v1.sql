@@ -411,7 +411,7 @@ WHERE deduction_item.deduction_code = 'DORMITORY_FEE'
        OR deduction_item.balance_unit IS NULL
        OR deduction_item.balance_unit <> 'AMOUNT');
 
--- 寮費は当日に実際に徴収した金額を入力する。
+-- 寮費は従業員別日額を日報の初期値として表示し、実際の徴収額へ変更できる。
 -- 当月の請求額は残高ポリシーが「適用日数×従業員別日額」で生成する。
 INSERT INTO deduction_masters (
     deduction_code, deduction_name, deduction_type, calculation_type,
@@ -421,10 +421,11 @@ INSERT INTO deduction_masters (
     carry_to_monthly_settlement, display_order, enabled, note,
     tenant_id, created_at, updated_at, deleted_at
 )
-SELECT 'DORMITORY_FEE', '寮費', 'COMPANY', 'MANUAL',
-       NULL, 0, TRUE,
+SELECT 'DORMITORY_FEE', '寮費', 'COMPANY', 'AUTO',
+       'DORMITORY_DAILY_FEE', 0, TRUE,
        'BOTH', 'NONE', TRUE, TRUE, TRUE, 110, TRUE,
-       '日次実徴収額を入力し、未徴収金額を翌月へ繰越', 'default', NOW(6), NOW(6), NULL
+       '従業員別日額を初期表示し、日報で実徴収額へ変更可能。未徴収金額は翌月へ繰越',
+       'default', NOW(6), NOW(6), NULL
 WHERE NOT EXISTS (
     SELECT 1 FROM deduction_masters
     WHERE tenant_id = 'default' AND deduction_code = 'DORMITORY_FEE'
@@ -432,10 +433,10 @@ WHERE NOT EXISTS (
 );
 
 UPDATE deduction_masters
-SET calculation_type = 'MANUAL',
-    rule_name = NULL,
+SET calculation_type = 'AUTO',
+    rule_name = 'DORMITORY_DAILY_FEE',
     allow_manual_input = TRUE,
-    note = '日次実徴収額を入力し、未徴収金額を翌月へ繰越',
+    note = '従業員別日額を初期表示し、日報で実徴収額へ変更可能。未徴収金額は翌月へ繰越',
     updated_at = NOW(6)
 WHERE deduction_code = 'DORMITORY_FEE'
   AND deleted_at IS NULL;

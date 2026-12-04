@@ -146,7 +146,7 @@ SELECT
     'COMPANY',
     'MANUAL',
     NULL,
-    1000,
+    0,
     TRUE,
     0,
     10000000,
@@ -157,7 +157,7 @@ SELECT
     FALSE,
     130,
     TRUE,
-    '日報で手入力する。初期値は1,000円で、残高管理・繰越は行わない',
+    '毎月1,000円を残額へ発生させ、日報では0円を初期値として実徴収額を入力する',
     'default',
     CURRENT_TIMESTAMP(6),
     CURRENT_TIMESTAMP(6),
@@ -224,7 +224,7 @@ SET deduction_name = 'Wi-Fi使用料',
     deduction_type = 'COMPANY',
     calculation_type = 'MANUAL',
     rule_name = NULL,
-    default_amount = 1000,
+    default_amount = 0,
     allow_manual_input = TRUE,
     min_amount = 0,
     max_amount = 10000000,
@@ -235,14 +235,15 @@ SET deduction_name = 'Wi-Fi使用料',
     carry_to_monthly_settlement = FALSE,
     display_order = 130,
     enabled = TRUE,
-    note = '日報で手入力する。初期値は1,000円で、残高管理・繰越は行わない',
+    note = '毎月1,000円を残額へ発生させ、日報では0円を初期値として実徴収額を入力する',
     updated_at = CURRENT_TIMESTAMP(6),
     deleted_at = NULL
 WHERE tenant_id = 'default'
   AND deduction_code = 'WIFI_FEE';
 
--- Wi-Fi使用料は従業員ごとに利用有無を設定し、日報で手入力する。
--- 残高・請求明細・翌月繰越は使用せず、控除マスターの初期値1,000円を提示する。
+-- Wi-Fi使用料は従業員ごとに利用有無を設定し、勤務月ごとに1,000円を発生させる。
+-- 日報の入力初期値は0円とし、当月残額の範囲内で実際の徴収額を入力する。
+-- 前月未徴収額は翌月へ繰り越さない。
 -- 従業員画面はこのポリシーをカタログとして読み込むため、コード固有の画面実装は不要。
 INSERT INTO payroll_item_balance_policy (
     target_type, target_master_id, target_code, display_name,
@@ -252,8 +253,8 @@ INSERT INTO payroll_item_balance_policy (
     tenant_id, created_at, updated_at, deleted_at
 )
 SELECT 'DEDUCTION', deduction.id, deduction.deduction_code, deduction.deduction_name,
-       'EMPLOYEE_ENROLLMENT', 'AMOUNT', FALSE, 'DAILY_REPORT',
-       'MANUAL', 'NONE',
+       'EMPLOYEE_ENROLLMENT', 'AMOUNT', TRUE, 'DAILY_REPORT',
+       'MONTHLY', 'MONTHS_TIMES_PARAMETER:wifiMonthlyAmount',
        FALSE, FALSE, TRUE,
        deduction.tenant_id, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6), NULL
 FROM deduction_masters deduction
@@ -271,6 +272,34 @@ ON DUPLICATE KEY UPDATE
     accrual_rule_name = VALUES(accrual_rule_name),
     carry_forward_flag = VALUES(carry_forward_flag),
     advance_consumption_flag = VALUES(advance_consumption_flag),
+    active_flag = TRUE,
+    updated_at = CURRENT_TIMESTAMP(6),
+    deleted_at = NULL;
+
+-- 月額は定義マスターの初期値として管理し、必要になれば従業員別設定で上書きできる。
+INSERT INTO payroll_item_parameter_definition (
+    balance_policy_id, parameter_key, display_name, input_type,
+    required_flag, default_value, options_json,
+    rule_parameter_flag, daily_display_flag, input_source_override_flag,
+    display_order, active_flag, tenant_id,
+    created_at, updated_at, deleted_at
+)
+SELECT policy.id, 'wifiMonthlyAmount', 'Wi-Fi月額', 'NUMBER',
+       TRUE, '1000', NULL,
+       TRUE, FALSE, FALSE,
+       10, TRUE, policy.tenant_id,
+       CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6), NULL
+FROM payroll_item_balance_policy policy
+WHERE policy.target_type = 'DEDUCTION'
+  AND policy.target_code = 'WIFI_FEE'
+  AND policy.deleted_at IS NULL
+ON DUPLICATE KEY UPDATE
+    display_name = VALUES(display_name),
+    input_type = VALUES(input_type),
+    required_flag = VALUES(required_flag),
+    default_value = VALUES(default_value),
+    rule_parameter_flag = VALUES(rule_parameter_flag),
+    display_order = VALUES(display_order),
     active_flag = TRUE,
     updated_at = CURRENT_TIMESTAMP(6),
     deleted_at = NULL;

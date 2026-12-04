@@ -27,6 +27,7 @@ class PayrollItemBalanceQueryServiceTest {
     private DailyReportAllowanceRepository allowanceRepository;
     private DailyReportDeductionRepository deductionRepository;
     private EmployeePayrollItemTransactionRepository transactionRepository;
+    private PayrollItemParameterDefinitionRepository parameterDefinitionRepository;
     private PayrollItemBalanceQueryService service;
 
     @BeforeEach
@@ -37,11 +38,83 @@ class PayrollItemBalanceQueryServiceTest {
         allowanceRepository = mock(DailyReportAllowanceRepository.class);
         deductionRepository = mock(DailyReportDeductionRepository.class);
         transactionRepository = mock(EmployeePayrollItemTransactionRepository.class);
+        parameterDefinitionRepository = mock(PayrollItemParameterDefinitionRepository.class);
         service = new PayrollItemBalanceQueryService(
                 policyRepository, enrollmentRepository,
                 allowanceRepository, deductionRepository, transactionRepository,
+                parameterDefinitionRepository,
                 new ObjectMapper()
         );
+    }
+
+    @Test
+    void findDeductionBalance_shouldAccrueFixedAmountOncePerMonthWithoutCarryForward() {
+        PayrollItemBalancePolicy policy = new PayrollItemBalancePolicy();
+        policy.setId(11L);
+        policy.setTargetType(PayrollItemTargetType.DEDUCTION);
+        policy.setTargetMasterId(18L);
+        policy.setTargetCode("WIFI_FEE");
+        policy.setBalanceUnit(BalanceUnit.AMOUNT);
+        policy.setAccrualRuleName("MONTHS_TIMES_PARAMETER:monthlyAmount");
+        policy.setCarryForwardFlag(false);
+        policy.setActiveFlag(true);
+
+        EmployeePayrollItemEnrollment enrollment = new EmployeePayrollItemEnrollment();
+        enrollment.setEmployeeId(10L);
+        enrollment.setBalancePolicyId(11L);
+        enrollment.setEffectiveFrom(LocalDate.of(2026, 10, 31));
+
+        PayrollItemParameterDefinition definition =
+                new PayrollItemParameterDefinition();
+        definition.setDefaultValue("1000");
+
+        when(policyRepository
+                .findByTenantIdAndTargetTypeAndTargetMasterIdAndActiveFlagTrueAndDeletedAtIsNull(
+                        "default", PayrollItemTargetType.DEDUCTION, 18L
+                )).thenReturn(Optional.of(policy));
+        when(enrollmentRepository
+                .findAllByEmployeeIdAndBalancePolicyIdAndEffectiveFromLessThanEqualAndDeletedAtIsNullOrderByEffectiveFromAsc(
+                        10L, 11L, LocalDate.of(2026, 10, 31)
+                )).thenReturn(List.of(enrollment));
+        when(enrollmentRepository
+                .findAllByEmployeeIdAndBalancePolicyIdAndEffectiveFromLessThanEqualAndDeletedAtIsNullOrderByEffectiveFromAsc(
+                        10L, 11L, LocalDate.of(2026, 11, 30)
+                )).thenReturn(List.of(enrollment));
+        when(parameterDefinitionRepository
+                .findByTenantIdAndBalancePolicyIdAndParameterKeyAndActiveFlagTrueAndDeletedAtIsNull(
+                        "default", 11L, "monthlyAmount"
+                )).thenReturn(Optional.of(definition));
+        when(deductionRepository.sumQuantity(
+                "default", 10L, 18L, LocalDate.of(2026, 10, 31),
+                LocalDate.of(2026, 10, 31), null
+        )).thenReturn(BigDecimal.ZERO);
+        when(deductionRepository.sumQuantity(
+                "default", 10L, 18L, LocalDate.of(2026, 10, 31),
+                LocalDate.of(2026, 11, 30), null
+        )).thenReturn(BigDecimal.ZERO);
+
+        PayrollItemBalanceSnapshot beforeCollection = service.findDeductionBalance(
+                10L, 18L, LocalDate.of(2026, 11, 2), null
+        );
+
+        assertThat(beforeCollection.openingQuantity()).isEqualByComparingTo("0");
+        assertThat(beforeCollection.accruedQuantity()).isEqualByComparingTo("1000");
+        assertThat(beforeCollection.consumedQuantity()).isEqualByComparingTo("0");
+        assertThat(beforeCollection.remainingQuantity()).isEqualByComparingTo("1000");
+
+        when(deductionRepository.sumQuantity(
+                "default", 10L, 18L, LocalDate.of(2026, 10, 31),
+                LocalDate.of(2026, 11, 30), null
+        )).thenReturn(BigDecimal.valueOf(1000));
+
+        PayrollItemBalanceSnapshot afterCollection = service.findDeductionBalance(
+                10L, 18L, LocalDate.of(2026, 11, 2), null
+        );
+
+        assertThat(afterCollection.openingQuantity()).isEqualByComparingTo("0");
+        assertThat(afterCollection.accruedQuantity()).isEqualByComparingTo("1000");
+        assertThat(afterCollection.consumedQuantity()).isEqualByComparingTo("1000");
+        assertThat(afterCollection.remainingQuantity()).isEqualByComparingTo("0");
     }
 
     @AfterEach

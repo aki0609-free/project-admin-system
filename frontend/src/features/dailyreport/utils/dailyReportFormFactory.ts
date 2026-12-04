@@ -49,7 +49,7 @@ export const createEmptyDailyReportForm =
     startTime: '08:00',
     endTime: '17:00',
 
-    breakMinutes: 0,
+    breakMinutes: 60,
 
     workHours: 0,
     overtimeHours: 0,

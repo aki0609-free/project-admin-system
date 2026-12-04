@@ -29,12 +29,15 @@ public class PayrollItemBalanceQueryService {
             "CALENDAR_DAYS_IN_ENROLLMENT";
     private static final String CALENDAR_DAYS_TIMES_PARAMETER_PREFIX =
             "CALENDAR_DAYS_TIMES_PARAMETER:";
+    private static final String MONTHS_TIMES_PARAMETER_PREFIX =
+            "MONTHS_TIMES_PARAMETER:";
 
     private final PayrollItemBalancePolicyRepository policyRepository;
     private final EmployeePayrollItemEnrollmentRepository enrollmentRepository;
     private final DailyReportAllowanceRepository allowanceRepository;
     private final DailyReportDeductionRepository deductionRepository;
     private final EmployeePayrollItemTransactionRepository transactionRepository;
+    private final PayrollItemParameterDefinitionRepository parameterDefinitionRepository;
     private final ObjectMapper objectMapper;
 
     public Optional<Long> findPolicyMasterId(
@@ -140,7 +143,9 @@ public class PayrollItemBalanceQueryService {
         if (!CALENDAR_DAYS_IN_ENROLLMENT.equals(accrualRuleName)
                 && !"MANUAL_TRANSACTION".equals(accrualRuleName)
                 && (accrualRuleName == null || !accrualRuleName.startsWith(
-                        CALENDAR_DAYS_TIMES_PARAMETER_PREFIX))) {
+                        CALENDAR_DAYS_TIMES_PARAMETER_PREFIX))
+                && (accrualRuleName == null || !accrualRuleName.startsWith(
+                        MONTHS_TIMES_PARAMETER_PREFIX))) {
             throw new IllegalStateException(
                     "未対応の残高加算Ruleです。rule=" + policy.getAccrualRuleName()
             );
@@ -262,6 +267,22 @@ public class PayrollItemBalanceQueryService {
                         employeeId, policy.getId(), through
                 );
         if (policy.getAccrualRuleName().startsWith(
+                MONTHS_TIMES_PARAMETER_PREFIX)) {
+            String parameterKey = policy.getAccrualRuleName().substring(
+                    MONTHS_TIMES_PARAMETER_PREFIX.length());
+            if (parameterKey.isBlank()) {
+                throw new IllegalStateException(
+                        "月次残高加算額のパラメーターキーが未設定です。"
+                );
+            }
+            return enrollments.stream()
+                    .map(enrollment -> BigDecimal.valueOf(
+                                    overlapMonths(enrollment, through))
+                            .multiply(parameterAmount(
+                                    policy, enrollment, parameterKey)))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+        }
+        if (policy.getAccrualRuleName().startsWith(
                 CALENDAR_DAYS_TIMES_PARAMETER_PREFIX)) {
             String parameterKey = policy.getAccrualRuleName().substring(
                     CALENDAR_DAYS_TIMES_PARAMETER_PREFIX.length());
@@ -274,7 +295,7 @@ public class PayrollItemBalanceQueryService {
                     .map(enrollment -> BigDecimal.valueOf(
                                     overlapDays(enrollment, through))
                             .multiply(parameterAmount(
-                                    enrollment, parameterKey)))
+                                    policy, enrollment, parameterKey)))
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
         }
         long days = enrollments.stream()
@@ -284,6 +305,7 @@ public class PayrollItemBalanceQueryService {
     }
 
     private BigDecimal parameterAmount(
+            PayrollItemBalancePolicy policy,
             EmployeePayrollItemEnrollment enrollment,
             String parameterKey
     ) {
@@ -302,6 +324,13 @@ public class PayrollItemBalanceQueryService {
         }
         String value = settings.get(parameterKey);
         if (value == null || value.isBlank()) {
+            value = parameterDefinitionRepository
+                    .findByTenantIdAndBalancePolicyIdAndParameterKeyAndActiveFlagTrueAndDeletedAtIsNull(
+                            TenantContext.getTenantId(), policy.getId(), parameterKey)
+                    .map(PayrollItemParameterDefinition::getDefaultValue)
+                    .orElse(null);
+        }
+        if (value == null || value.isBlank()) {
             throw new IllegalStateException(
                     "残高加算単価が設定されていません。key=" + parameterKey
             );
@@ -314,6 +343,21 @@ public class PayrollItemBalanceQueryService {
                     exception
             );
         }
+    }
+
+    private long overlapMonths(
+            EmployeePayrollItemEnrollment enrollment,
+            LocalDate through
+    ) {
+        LocalDate start = enrollment.getEffectiveFrom();
+        LocalDate end = enrollment.getEffectiveTo() == null
+                || enrollment.getEffectiveTo().isAfter(through)
+                ? through : enrollment.getEffectiveTo();
+        if (start == null || start.isAfter(end)) {
+            return 0;
+        }
+        return ChronoUnit.MONTHS.between(
+                start.withDayOfMonth(1), end.withDayOfMonth(1)) + 1;
     }
 
     private BigDecimal sumTransactionQuantity(

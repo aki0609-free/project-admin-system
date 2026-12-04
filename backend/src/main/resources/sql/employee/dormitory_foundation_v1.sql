@@ -148,10 +148,10 @@ SELECT
     '日次寮費',
     'DEDUCTION',
     'JEXL',
-    'dormitoryDailyAmount * itemQuantity',
+    'dormitoryDailyAmount',
     NULL,
     'result',
-    '寮費日額×日報の寮費徴収日数。日報を作成しない休日分は別の日報へまとめられる。',
+    '従業員別の寮費日額を日報の初期値として返す。実際の徴収額は日報で変更できる。',
     100,
     TRUE,
     tenants.tenant_id,
@@ -166,10 +166,10 @@ FROM (
 WHERE TRUE
 ON DUPLICATE KEY UPDATE rule_name = VALUES(rule_name);
 
--- 数量は日報明細の汎用quantityからRuleへ渡す。
+-- 日報の寮費初期値は従業員別の日額を使用する。
 UPDATE rule_master
-SET dsl_text = 'dormitoryDailyAmount * itemQuantity',
-    description = '寮費日額×日報明細の消化数量。日報を作成しない休日分は別の日報へまとめられる。',
+SET dsl_text = 'dormitoryDailyAmount',
+    description = '従業員別の寮費日額を日報の初期値として返す。実際の徴収額は日報で変更できる。',
     updated_at = NOW(6)
 WHERE rule_name = 'DORMITORY_DAILY_FEE'
   AND deleted_at IS NULL;
@@ -180,7 +180,9 @@ SET parameter_item.deleted_at = NOW(6),
     parameter_item.updated_at = NOW(6)
 WHERE rule.rule_name = 'DORMITORY_DAILY_FEE'
   AND rule.deleted_at IS NULL
-  AND parameter_item.param_name IN ('dormitoryFlag', 'dormitoryChargeDays')
+  AND parameter_item.param_name IN (
+      'dormitoryFlag', 'dormitoryChargeDays', 'itemQuantity'
+  )
   AND parameter_item.deleted_at IS NULL;
 
 -- 過去に接続文字コード未指定で投入された表示名だけを補正する。
@@ -193,7 +195,7 @@ WHERE rule_name = 'DORMITORY_DAILY_FEE'
   AND deleted_at IS NULL;
 
 UPDATE rule_master
-SET description = '寮費日額×日報の寮費徴収日数。日報を作成しない休日分は別の日報へまとめられる。',
+SET description = '従業員別の寮費日額を日報の初期値として返す。実際の徴収額は日報で変更できる。',
     updated_at = NOW(6)
 WHERE rule_name = 'DORMITORY_DAILY_FEE'
   AND HEX(description) LIKE 'C3A5C2AFC2AE%'
@@ -231,8 +233,6 @@ CROSS JOIN (
            '0' AS default_value,
            '寮費マスターの日額' AS description,
            2 AS order_no
-    UNION ALL
-    SELECT 'itemQuantity', 'DECIMAL', '0', 'この日報で消化する数量', 3
 ) parameter
 WHERE rule.rule_name = 'DORMITORY_DAILY_FEE'
   AND rule.deleted_at IS NULL
@@ -248,10 +248,11 @@ UPDATE deduction_masters
 SET calculation_type = 'AUTO',
     rule_name = 'DORMITORY_DAILY_FEE',
     default_amount = 0,
-    allow_manual_input = FALSE,
+    allow_manual_input = TRUE,
     deduction_unit = 'BOTH',
     show_on_daily_statement = TRUE,
     show_on_monthly_statement = TRUE,
+    note = '従業員別の寮費日額を初期表示し、日報で実際の徴収額へ変更できる。未徴収額は翌月へ繰り越す。',
     updated_at = NOW(6)
 WHERE deduction_code = 'DORMITORY_FEE'
   AND deleted_at IS NULL;

@@ -59,7 +59,7 @@ class RuntimeSchemaAssetsIntegrationTest extends ContainerIntegrationTest {
         List<String> resources = RuntimeSchemaAssetInstaller.readManifest();
 
         assertThat(resources)
-                .hasSize(54)
+                .hasSize(55)
                 .contains(
                         "sql/admin/external_support_links_v1.sql",
                         "sql/admin/business_calendar_year_end_adjustment_v1.sql",
@@ -67,6 +67,7 @@ class RuntimeSchemaAssetsIntegrationTest extends ContainerIntegrationTest {
                         "sql/customer/customer_contract_status_v1.sql",
                         "sql/customer/customer_distance_precision_v1.sql",
                         "sql/daily_report/employee_daily_payroll_defaults_v1.sql",
+                        "sql/employee/fuyo_dormitory_opening_balance_20261031.sql",
                         "sql/tax/insurance_rate_type_v1.sql",
                         "sql/tax/income_tax_2027_application_v1.sql",
                         "sql/system/import/standard_remuneration_editor_foundation_v1.sql",
@@ -314,8 +315,9 @@ class RuntimeSchemaAssetsIntegrationTest extends ContainerIntegrationTest {
                  AND policy.deleted_at IS NULL
                 WHERE deduction.tenant_id = 'default'
                   AND deduction.deduction_code = 'DORMITORY_FEE'
-                  AND deduction.calculation_type = 'MANUAL'
-                  AND deduction.rule_name IS NULL
+                  AND deduction.calculation_type = 'AUTO'
+                  AND deduction.rule_name = 'DORMITORY_DAILY_FEE'
+                  AND deduction.allow_manual_input = TRUE
                   AND policy.balance_unit = 'AMOUNT'
                   AND policy.balance_tracking_flag = TRUE
                   AND policy.accrual_rule_name =
@@ -323,6 +325,30 @@ class RuntimeSchemaAssetsIntegrationTest extends ContainerIntegrationTest {
                   AND policy.carry_forward_flag = TRUE
                   AND deduction.deleted_at IS NULL
                 """, Integer.class)).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM rule_master rule
+                JOIN rule_parameter parameter_item
+                  ON parameter_item.rule_id = rule.id
+                 AND parameter_item.param_name = 'dormitoryDailyAmount'
+                 AND parameter_item.deleted_at IS NULL
+                WHERE rule.tenant_id = 'default'
+                  AND rule.rule_name = 'DORMITORY_DAILY_FEE'
+                  AND rule.dsl_text = 'dormitoryDailyAmount'
+                  AND rule.active_flag = TRUE
+                  AND rule.deleted_at IS NULL
+                """, Integer.class)).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM rule_master rule
+                JOIN rule_parameter parameter_item
+                  ON parameter_item.rule_id = rule.id
+                 AND parameter_item.param_name = 'itemQuantity'
+                 AND parameter_item.deleted_at IS NULL
+                WHERE rule.tenant_id = 'default'
+                  AND rule.rule_name = 'DORMITORY_DAILY_FEE'
+                  AND rule.deleted_at IS NULL
+                """, Integer.class)).isZero();
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*)
                 FROM deduction_masters
@@ -495,7 +521,7 @@ class RuntimeSchemaAssetsIntegrationTest extends ContainerIntegrationTest {
                 WHERE tenant_id = 'default'
                   AND deduction_code = 'WIFI_FEE'
                   AND calculation_type = 'MANUAL'
-                  AND default_amount = 1000
+                  AND default_amount = 0
                   AND deduction_unit = 'DAILY'
                   AND show_on_daily_statement = TRUE
                   AND show_on_monthly_statement = FALSE
@@ -513,12 +539,31 @@ class RuntimeSchemaAssetsIntegrationTest extends ContainerIntegrationTest {
                   AND policy.target_code = 'WIFI_FEE'
                   AND policy.application_scope = 'EMPLOYEE_ENROLLMENT'
                   AND policy.input_source = 'DAILY_REPORT'
-                  AND policy.balance_tracking_flag = FALSE
+                  AND policy.balance_tracking_flag = TRUE
+                  AND policy.accrual_frequency = 'MONTHLY'
+                  AND policy.accrual_rule_name =
+                      'MONTHS_TIMES_PARAMETER:wifiMonthlyAmount'
                   AND policy.carry_forward_flag = FALSE
                   AND policy.active_flag = TRUE
                   AND policy.deleted_at IS NULL
                   AND deduction.enabled = TRUE
                   AND deduction.deleted_at IS NULL
+                """, Integer.class)).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM payroll_item_balance_policy policy
+                JOIN payroll_item_parameter_definition definition
+                  ON definition.balance_policy_id = policy.id
+                 AND definition.parameter_key = 'wifiMonthlyAmount'
+                 AND definition.input_type = 'NUMBER'
+                 AND definition.default_value = '1000'
+                 AND definition.rule_parameter_flag = TRUE
+                 AND definition.active_flag = TRUE
+                 AND definition.deleted_at IS NULL
+                WHERE policy.tenant_id = 'default'
+                  AND policy.target_type = 'DEDUCTION'
+                  AND policy.target_code = 'WIFI_FEE'
+                  AND policy.deleted_at IS NULL
                 """, Integer.class)).isEqualTo(1);
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM import_target WHERE target_code LIKE 'IMPORT_%TAX%'"
