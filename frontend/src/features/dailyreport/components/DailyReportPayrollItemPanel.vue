@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { DailyReportAmountItemForm } from '../types/dailyReportInputItemTypes'
-import { requiresManualOverrideReason } from '../utils/dailyReportPayrollItemPolicy'
+import {
+  isExistingReportValuePreserved,
+  requiresManualOverrideReason,
+} from '../utils/dailyReportPayrollItemPolicy'
 
 const props = defineProps<{
   itemType: 'ALLOWANCE' | 'DEDUCTION'
@@ -50,6 +53,9 @@ const inputModeLabel = (item: DailyReportAmountItemForm) => {
 }
 
 const updateAmount = (item: DailyReportAmountItemForm, value: unknown) => {
+  if (isExistingReportValuePreserved(item.overrideReason)) {
+    item.overrideReason = ''
+  }
   const parsed = Number(value ?? 0)
   item.amount = Number.isFinite(parsed) ? Math.max(0, parsed) : 0
   item.manualOverride =
@@ -149,7 +155,7 @@ const updateBalanceQuantity = (item: DailyReportAmountItemForm, value: unknown) 
         </div>
 
         <v-text-field
-          v-if="requiresManualOverrideReason(item.code, item.manualOverride)"
+          v-if="requiresManualOverrideReason(item.code, item.manualOverride, item.overrideReason)"
           v-model="item.overrideReason"
           class="override-reason"
           label="金額変更理由"

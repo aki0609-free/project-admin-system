@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  EXISTING_REPORT_VALUE_PRESERVED_REASON,
   LEGAL_DEPOSIT_SYSTEM_OVERRIDE_REASON,
+  isExistingReportValuePreserved,
   requiresManualOverrideReason,
   resolveManualOverrideReason,
 } from './dailyReportPayrollItemPolicy'
@@ -27,5 +29,20 @@ describe('dailyReportPayrollItemPolicy', () => {
         ' 金額調整 ',
       ),
     ).toBe('金額調整')
+  })
+
+  it('既存日報の保存値保護は利用者向けの理由入力を求めない', () => {
+    expect(
+      isExistingReportValuePreserved(
+        EXISTING_REPORT_VALUE_PRESERVED_REASON,
+      ),
+    ).toBe(true)
+    expect(
+      requiresManualOverrideReason(
+        'DORMITORY_FEE',
+        true,
+        EXISTING_REPORT_VALUE_PRESERVED_REASON,
+      ),
+    ).toBe(false)
   })
 })

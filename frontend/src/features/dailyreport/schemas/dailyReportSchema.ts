@@ -30,7 +30,11 @@ export const dailyReportAmountItemSchema = z.object({
   remainingAfterQuantity: z.number(),
 }).superRefine((item, context) => {
   if (
-    requiresManualOverrideReason(item.code, item.manualOverride)
+    requiresManualOverrideReason(
+      item.code,
+      item.manualOverride,
+      item.overrideReason,
+    )
     && item.overrideReason.trim().length === 0
   ) {
     context.addIssue({

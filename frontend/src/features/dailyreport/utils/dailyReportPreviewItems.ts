@@ -2,6 +2,7 @@ import type {
   DailyReportAmountItemForm,
   DailyReportInputItemResponse,
 } from '@/features/dailyreport/types/dailyReportInputItemTypes'
+import { EXISTING_REPORT_VALUE_PRESERVED_REASON } from './dailyReportPayrollItemPolicy'
 
 export const mergeDailyReportPreviewItems = (
   currentItems: DailyReportAmountItemForm[],
@@ -30,14 +31,21 @@ export const mergeDailyReportPreviewItems = (
 
     const savedAmount = saved.amount ?? 0
     const calculatedAmount = item.calculatedAmount ?? item.amount ?? 0
+    const preservesDifferentSavedAmount =
+      !saved.manualOverride
+      && savedAmount !== calculatedAmount
 
     return {
       ...normalized,
       amount: savedAmount,
       manualOverride:
         Boolean(saved.manualOverride)
-        || savedAmount !== calculatedAmount,
-      overrideReason: saved.overrideReason ?? '',
+        || preservesDifferentSavedAmount,
+      overrideReason:
+        saved.overrideReason
+        || (preservesDifferentSavedAmount
+          ? EXISTING_REPORT_VALUE_PRESERVED_REASON
+          : ''),
     }
   })
 }

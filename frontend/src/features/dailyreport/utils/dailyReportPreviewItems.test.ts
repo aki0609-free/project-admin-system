@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { DailyReportAmountItemForm } from '@/features/dailyreport/types/dailyReportInputItemTypes'
+import { EXISTING_REPORT_VALUE_PRESERVED_REASON } from './dailyReportPayrollItemPolicy'
 import { mergeDailyReportPreviewItems } from './dailyReportPreviewItems'
 
 const item = (
@@ -40,6 +41,9 @@ describe('mergeDailyReportPreviewItems', () => {
     expect(result[0]?.amount).toBe(0)
     expect(result[0]?.calculatedAmount).toBe(1700)
     expect(result[0]?.manualOverride).toBe(true)
+    expect(result[0]?.overrideReason).toBe(
+      EXISTING_REPORT_VALUE_PRESERVED_REASON,
+    )
   })
 
   it('新規日報では最新の計算初期値を使用する', () => {
