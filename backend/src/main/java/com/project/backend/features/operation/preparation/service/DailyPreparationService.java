@@ -1,9 +1,9 @@
 package com.project.backend.features.operation.preparation.service;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.math.BigDecimal;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -282,7 +282,7 @@ public class DailyPreparationService {
             if (item.isNew()) {
                 DailyPreparationDispatchSaveRequest saveRequest = toDispatchSaveRequest(preparation.getId(), item);
 
-                createDispatch(saveRequest);
+                upsertDispatch(saveRequest);
                 continue;
             }
 
@@ -310,6 +310,28 @@ public class DailyPreparationService {
         request.setNote(item.getNote());
 
         return request;
+    }
+
+    /**
+     * 画面上は新規行でも、同日・同現場の論理削除済み配車があれば復元して更新する。
+     * 保存直前の配置変更によって配車が復元済みの場合も、同じ行へ最新入力値を反映する。
+     */
+    private DailyPreparationDispatchResponse upsertDispatch(
+            DailyPreparationDispatchSaveRequest request) {
+        validateDispatchRequest(request);
+
+        DailyPreparation preparation = findPreparation(request.getPreparationId());
+        CustomerSite site = findSite(request.getCustomerSiteId());
+        DailyPreparationDispatch entity = dispatchRepository
+                .findIncludingDeleted(
+                        preparation.getTenantId(),
+                        preparation.getId(),
+                        site.getId())
+                .orElseGet(DailyPreparationDispatch::new);
+
+        applyDispatch(request, entity, preparation, site);
+        entity.setDeletedAt(null);
+        return mapper.toDispatchResponse(dispatchRepository.save(entity));
     }
 
     private DailyPreparationResponse toResponse(DailyPreparation preparation) {
@@ -577,6 +599,17 @@ public class DailyPreparationService {
                         dispatch.getCustomerSiteId()
                 ))
                 .forEach(dispatch -> dispatch.setDeletedAt(Instant.now(clock)));
+
+        DailyPreparation preparation = findPreparation(preparationId);
+        for (Long activeSiteId : activeSiteIds) {
+            dispatchRepository
+                    .findIncludingDeleted(
+                            preparation.getTenantId(),
+                            preparationId,
+                            activeSiteId)
+                    .filter(dispatch -> dispatch.getDeletedAt() != null)
+                    .ifPresent(dispatch -> dispatch.setDeletedAt(null));
+        }
     }
 
     private <T> List<T> safeItems(List<T> items) {

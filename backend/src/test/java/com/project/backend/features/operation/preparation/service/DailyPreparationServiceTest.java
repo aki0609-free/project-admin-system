@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -28,6 +29,8 @@ import com.project.backend.features.operation.preparation.dto.DailyPreparationAs
 import com.project.backend.features.operation.preparation.dto.DailyPreparationAssignmentBulkSaveRequest;
 import com.project.backend.features.operation.preparation.dto.DailyPreparationAssignmentSaveRequest;
 import com.project.backend.features.operation.preparation.dto.DailyPreparationDispatchSaveRequest;
+import com.project.backend.features.operation.preparation.dto.DailyPreparationDispatchBulkSaveItemRequest;
+import com.project.backend.features.operation.preparation.dto.DailyPreparationDispatchBulkSaveRequest;
 import com.project.backend.features.operation.preparation.entity.DailyPreparation;
 import com.project.backend.features.operation.preparation.entity.DailyPreparationAssignment;
 import com.project.backend.features.operation.preparation.entity.DailyPreparationDispatch;
@@ -221,6 +224,94 @@ class DailyPreparationServiceTest {
     }
 
     @Test
+    void bulkSaveAssignments_shouldRestoreDeletedDispatchWhenSiteIsAssignedAgain() {
+        DailyPreparation preparation = preparation(1L);
+        DailyPreparationAssignment activeAssignment = new DailyPreparationAssignment();
+        activeAssignment.setId(12L);
+        activeAssignment.setPreparationId(1L);
+        activeAssignment.setEmployeeId(20L);
+        activeAssignment.setCustomerSiteId(30L);
+        DailyPreparationDispatch deletedDispatch = new DailyPreparationDispatch();
+        deletedDispatch.setId(40L);
+        deletedDispatch.setPreparationId(1L);
+        deletedDispatch.setCustomerSiteId(30L);
+        deletedDispatch.setDistanceFromCompanyKm(new BigDecimal("5.0"));
+        deletedDispatch.setVehicleCount(1);
+        deletedDispatch.setDeletedAt(NOW.minusSeconds(60));
+
+        DailyPreparationAssignmentBulkSaveRequest request =
+                new DailyPreparationAssignmentBulkSaveRequest();
+        request.setPreparationId(1L);
+        request.setItems(List.of());
+
+        when(preparationRepository.findByIdAndDeletedAtIsNull(1L))
+                .thenReturn(Optional.of(preparation));
+        when(assignmentRepository
+                .findByPreparationIdAndDeletedAtIsNullOrderByEmployeeCodeAscIdAsc(1L))
+                .thenReturn(List.of(activeAssignment));
+        when(dispatchRepository
+                .findByPreparationIdAndDeletedAtIsNullOrderByCustomerNameAscSiteNameAscIdAsc(1L))
+                .thenReturn(List.of());
+        when(dispatchRepository.findIncludingDeleted("default", 1L, 30L))
+                .thenReturn(Optional.of(deletedDispatch));
+
+        service.bulkSaveAssignments(request);
+
+        assertThat(deletedDispatch.getDeletedAt()).isNull();
+        assertThat(deletedDispatch.getDistanceFromCompanyKm())
+                .isEqualByComparingTo("5.0");
+        assertThat(deletedDispatch.getVehicleCount()).isEqualTo(1);
+    }
+
+    @Test
+    void bulkSaveDispatches_shouldUpdateRestoredRowInsteadOfInsertingDuplicate() {
+        DailyPreparation preparation = preparation(1L);
+        Customer customer = customer(20L, "顧客A");
+        CustomerSite site = site(30L, customer.getId(), "A現場");
+        DailyPreparationDispatch restoredDispatch = new DailyPreparationDispatch();
+        restoredDispatch.setId(40L);
+        restoredDispatch.setPreparationId(1L);
+        restoredDispatch.setCustomerSiteId(30L);
+        restoredDispatch.setDistanceFromCompanyKm(new BigDecimal("5.0"));
+        restoredDispatch.setVehicleCount(1);
+
+        DailyPreparationDispatchBulkSaveItemRequest item =
+                new DailyPreparationDispatchBulkSaveItemRequest();
+        item.setCustomerId(customer.getId());
+        item.setCustomerSiteId(site.getId());
+        item.setDistanceFromCompanyKm(new BigDecimal("7.5"));
+        item.setVehicleCount(2);
+        item.setOtherAmount(new BigDecimal("300"));
+        item.setNewFlag(true);
+        DailyPreparationDispatchBulkSaveRequest request =
+                new DailyPreparationDispatchBulkSaveRequest();
+        request.setPreparationId(1L);
+        request.setItems(List.of(item));
+
+        when(preparationRepository.findByIdAndDeletedAtIsNull(1L))
+                .thenReturn(Optional.of(preparation));
+        when(siteRepository.findByIdAndDeletedAtIsNull(30L))
+                .thenReturn(Optional.of(site));
+        when(customerRepository.findByIdAndDeletedAtIsNull(20L))
+                .thenReturn(Optional.of(customer));
+        when(dispatchRepository.findIncludingDeleted("default", 1L, 30L))
+                .thenReturn(Optional.of(restoredDispatch));
+        when(dispatchRepository.save(restoredDispatch))
+                .thenReturn(restoredDispatch);
+
+        service.bulkSaveDispatches(request);
+
+        assertThat(restoredDispatch.getId()).isEqualTo(40L);
+        assertThat(restoredDispatch.getDeletedAt()).isNull();
+        assertThat(restoredDispatch.getDistanceFromCompanyKm())
+                .isEqualByComparingTo("7.5");
+        assertThat(restoredDispatch.getVehicleCount()).isEqualTo(2);
+        assertThat(restoredDispatch.getOtherAmount())
+                .isEqualByComparingTo("300");
+        verify(dispatchRepository).save(restoredDispatch);
+    }
+
+    @Test
     void bulkSaveAssignments_shouldRejectResetWhenDailyReportExists() {
         DailyPreparation preparation = preparation(1L);
         DailyPreparationAssignment assignment = new DailyPreparationAssignment();
@@ -274,6 +365,7 @@ class DailyPreparationServiceTest {
     private DailyPreparation preparation(Long id) {
         DailyPreparation value = new DailyPreparation();
         value.setId(id);
+        value.setTenantId("default");
         value.setTargetDate(LocalDate.of(2026, 9, 5));
         return value;
     }
