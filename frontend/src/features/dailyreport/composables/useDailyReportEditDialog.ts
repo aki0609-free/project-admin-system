@@ -358,11 +358,16 @@ export const useDailyReportEditDialog = (
     recalculateEstimatedPay()
   }
 
-  let previewTimer:
+  let payrollItemsPreviewTimer:
     ReturnType<typeof setTimeout>
     | undefined
 
-  let previewSequence = 0
+  let estimatedPayPreviewTimer:
+    ReturnType<typeof setTimeout>
+    | undefined
+
+  let payrollItemsPreviewSequence = 0
+  let estimatedPayPreviewSequence = 0
 
   const applyPreviewItems = (
     response: Awaited<
@@ -404,7 +409,7 @@ export const useDailyReportEditDialog = (
       }
 
       const sequence =
-        ++previewSequence
+        ++payrollItemsPreviewSequence
 
       payrollItemsError.value = ''
 
@@ -419,30 +424,17 @@ export const useDailyReportEditDialog = (
 
         if (
           sequence
-          !== previewSequence
+          !== payrollItemsPreviewSequence
         ) {
           return
         }
 
         applyPreviewItems(response)
-
-        const estimated =
-          await estimatedPayPreview.mutateAsync(
-            toDailyReportSaveRequest(formModel),
-          )
-
-        if (sequence !== previewSequence) {
-          return
-        }
-
-        formModel.estimatedGrossPayAmount =
-          Number(estimated.estimatedGrossPayAmount ?? 0)
-        formModel.estimatedNetPayAmount =
-          Number(estimated.estimatedNetPayAmount ?? 0)
+        scheduleEstimatedPayPreview()
       } catch (error) {
         if (
           sequence
-          !== previewSequence
+          !== payrollItemsPreviewSequence
         ) {
           return
         }
@@ -454,13 +446,67 @@ export const useDailyReportEditDialog = (
       }
     }
 
-  const schedulePayrollItemPreview =
-    () => {
-      if (previewTimer) {
-        clearTimeout(previewTimer)
+  const previewEstimatedPay = async () => {
+    if (
+      !visible.value
+      || applyingDetail.value
+      || formModel.employeeId == null
+      || !formModel.workDate.trim()
+    ) {
+      return
+    }
+
+    const sequence = ++estimatedPayPreviewSequence
+
+    try {
+      const estimated = await estimatedPayPreview.mutateAsync(
+        toDailyReportSaveRequest(formModel),
+      )
+
+      if (sequence !== estimatedPayPreviewSequence) {
+        return
       }
 
-      previewTimer = setTimeout(
+      formModel.estimatedGrossPayAmount =
+        Number(estimated.estimatedGrossPayAmount ?? 0)
+      formModel.estimatedNetPayAmount =
+        Number(estimated.estimatedNetPayAmount ?? 0)
+    } catch (error) {
+      if (sequence !== estimatedPayPreviewSequence) {
+        return
+      }
+
+      payrollItemsError.value =
+        error instanceof Error
+          ? error.message
+          : '概算支給額の計算に失敗しました。'
+    }
+  }
+
+  function scheduleEstimatedPayPreview() {
+    if (estimatedPayPreviewTimer) {
+      clearTimeout(estimatedPayPreviewTimer)
+    }
+
+    estimatedPayPreviewTimer = setTimeout(
+      () => {
+        void previewEstimatedPay()
+      },
+      300,
+    )
+  }
+
+  const schedulePayrollItemPreview =
+    () => {
+      // 概算支給額は手当・控除Previewと独立させる。
+      // 手当・控除側が失敗しても、勤務時間変更後の金額を更新する。
+      scheduleEstimatedPayPreview()
+
+      if (payrollItemsPreviewTimer) {
+        clearTimeout(payrollItemsPreviewTimer)
+      }
+
+      payrollItemsPreviewTimer = setTimeout(
         () => {
           void previewPayrollItems()
         },
@@ -469,9 +515,15 @@ export const useDailyReportEditDialog = (
     }
 
   onBeforeUnmount(() => {
-    if (previewTimer) {
-      clearTimeout(previewTimer)
+    if (payrollItemsPreviewTimer) {
+      clearTimeout(payrollItemsPreviewTimer)
     }
+    if (estimatedPayPreviewTimer) {
+      clearTimeout(estimatedPayPreviewTimer)
+    }
+    // 進行中の古いレスポンスは破棄する。
+    payrollItemsPreviewSequence += 1
+    estimatedPayPreviewSequence += 1
   })
 
   const applyCustomerSnapshot = () => {
@@ -776,6 +828,7 @@ export const useDailyReportEditDialog = (
        * 編集データの保存済み時間を維持する。
        */
       recalculateEstimatedPay()
+      scheduleEstimatedPayPreview()
       schedulePayrollItemPreview()
     },
     {
@@ -791,6 +844,7 @@ export const useDailyReportEditDialog = (
       }
 
       recalculateEstimatedPay()
+      scheduleEstimatedPayPreview()
       applySuggestedPaymentDate()
     },
     {
@@ -977,7 +1031,10 @@ export const useDailyReportEditDialog = (
       formModel.savingWithdrawalAmount,
       formModel.loanRepaymentAmount,
     ],
-    recalculateEstimatedPay,
+    () => {
+      recalculateEstimatedPay()
+      scheduleEstimatedPayPreview()
+    },
   )
 
   watch(
@@ -1058,6 +1115,7 @@ export const useDailyReportEditDialog = (
         )
 
       recalculateEstimatedPay()
+      scheduleEstimatedPayPreview()
     },
     {
       deep: true,
@@ -1084,6 +1142,7 @@ export const useDailyReportEditDialog = (
         )
 
       recalculateEstimatedPay()
+      scheduleEstimatedPayPreview()
     },
     {
       deep: true,

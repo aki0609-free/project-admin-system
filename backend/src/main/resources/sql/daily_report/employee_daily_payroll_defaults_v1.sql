@@ -139,7 +139,7 @@ SET calculation_type = 'AUTO',
     note = '従業員別の日報初期額を表示し、日報上で手動変更できる。',
     updated_at = CURRENT_TIMESTAMP(6)
 WHERE tenant_id = 'default'
-  AND allowance_code IN ('ATTENDANCE_ATTITUDE', 'MANAGEMENT_ALLOWANCE')
+  AND allowance_code = 'ATTENDANCE_ATTITUDE'
   AND deleted_at IS NULL;
 
 INSERT INTO payroll_item_balance_policy (
@@ -157,7 +157,7 @@ SELECT
     allowance.tenant_id, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6), NULL
 FROM allowance_masters allowance
 WHERE allowance.tenant_id = 'default'
-  AND allowance.allowance_code IN ('ATTENDANCE_ATTITUDE', 'MANAGEMENT_ALLOWANCE')
+  AND allowance.allowance_code = 'ATTENDANCE_ATTITUDE'
   AND allowance.deleted_at IS NULL
 ON DUPLICATE KEY UPDATE
     target_master_id = VALUES(target_master_id),
@@ -173,6 +173,72 @@ ON DUPLICATE KEY UPDATE
     active_flag = TRUE,
     updated_at = CURRENT_TIMESTAMP(6),
     deleted_at = NULL;
+
+-- 管理手当は日次固定額ではなく、月初に手当マスターの月額を発生させる。
+-- 日報の今回支給額は0円から手入力し、未支給分は翌月へ繰り越さない。
+UPDATE allowance_masters
+SET calculation_type = 'MANUAL',
+    rule_name = NULL,
+    default_amount = 0,
+    allow_manual_input = TRUE,
+    min_amount = 0,
+    note = '手当マスターの月額を当月分として発生させ、日報で今回支給額を手入力する。未支給分は翌月へ繰り越さない。',
+    updated_at = CURRENT_TIMESTAMP(6)
+WHERE tenant_id = 'default'
+  AND allowance_code = 'MANAGEMENT_ALLOWANCE'
+  AND deleted_at IS NULL;
+
+INSERT INTO payroll_item_balance_policy (
+    target_type, target_master_id, target_code, display_name,
+    application_scope, balance_unit, balance_tracking_flag, input_source,
+    accrual_frequency, accrual_rule_name,
+    carry_forward_flag, advance_consumption_flag, active_flag,
+    tenant_id, created_at, updated_at, deleted_at
+)
+SELECT
+    'ALLOWANCE', allowance.id, allowance.allowance_code, allowance.allowance_name,
+    'EMPLOYEE_ENROLLMENT', 'AMOUNT', TRUE, 'DAILY_REPORT',
+    'MONTHLY', 'MONTHS_TIMES_PARAMETER:managementMonthlyAmount',
+    FALSE, FALSE, TRUE,
+    allowance.tenant_id, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6), NULL
+FROM allowance_masters allowance
+WHERE allowance.tenant_id = 'default'
+  AND allowance.allowance_code = 'MANAGEMENT_ALLOWANCE'
+  AND allowance.deleted_at IS NULL
+ON DUPLICATE KEY UPDATE
+    target_master_id = VALUES(target_master_id),
+    display_name = VALUES(display_name),
+    application_scope = VALUES(application_scope),
+    balance_unit = VALUES(balance_unit),
+    balance_tracking_flag = VALUES(balance_tracking_flag),
+    input_source = VALUES(input_source),
+    accrual_frequency = VALUES(accrual_frequency),
+    accrual_rule_name = VALUES(accrual_rule_name),
+    carry_forward_flag = VALUES(carry_forward_flag),
+    advance_consumption_flag = VALUES(advance_consumption_flag),
+    active_flag = TRUE,
+    updated_at = CURRENT_TIMESTAMP(6),
+    deleted_at = NULL;
+
+-- 旧設定で従業員別に登録済みの管理手当額を、月額設定へ引き継ぐ。
+-- 新しい月額が既に登録済みの場合は上書きしない。
+UPDATE employee_payroll_item_enrollment enrollment
+JOIN payroll_item_balance_policy policy
+  ON policy.id = enrollment.balance_policy_id
+ AND policy.tenant_id = enrollment.tenant_id
+SET enrollment.settings_json = JSON_SET(
+        COALESCE(enrollment.settings_json, JSON_OBJECT()),
+        '$.managementMonthlyAmount',
+        JSON_UNQUOTE(JSON_EXTRACT(enrollment.settings_json, '$.employeeDailyAmount'))
+    ),
+    enrollment.updated_at = CURRENT_TIMESTAMP(6)
+WHERE policy.tenant_id = 'default'
+  AND policy.target_type = 'ALLOWANCE'
+  AND policy.target_code = 'MANAGEMENT_ALLOWANCE'
+  AND policy.deleted_at IS NULL
+  AND enrollment.deleted_at IS NULL
+  AND JSON_EXTRACT(enrollment.settings_json, '$.managementMonthlyAmount') IS NULL
+  AND JSON_EXTRACT(enrollment.settings_json, '$.employeeDailyAmount') IS NOT NULL;
 
 INSERT INTO payroll_item_balance_policy (
     target_type, target_master_id, target_code, display_name,
@@ -221,11 +287,7 @@ SELECT
     CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6), NULL
 FROM payroll_item_balance_policy policy
 WHERE policy.tenant_id = 'default'
-  AND policy.target_code IN (
-      'ATTENDANCE_ATTITUDE',
-      'MANAGEMENT_ALLOWANCE',
-      'LEGAL_DEPOSIT'
-  )
+  AND policy.target_code IN ('ATTENDANCE_ATTITUDE', 'LEGAL_DEPOSIT')
   AND policy.deleted_at IS NULL
 ON DUPLICATE KEY UPDATE
     display_name = VALUES(display_name),
@@ -233,6 +295,54 @@ ON DUPLICATE KEY UPDATE
     required_flag = VALUES(required_flag),
     default_value = VALUES(default_value),
     rule_parameter_flag = TRUE,
+    daily_display_flag = FALSE,
+    input_source_override_flag = FALSE,
+    rule_value_resolver_key = NULL,
+    display_order = VALUES(display_order),
+    active_flag = TRUE,
+    updated_at = CURRENT_TIMESTAMP(6),
+    deleted_at = NULL;
+
+-- 旧「日報初期額」は管理手当の月次残額方式では使用しない。
+UPDATE payroll_item_parameter_definition definition_item
+JOIN payroll_item_balance_policy policy
+  ON policy.id = definition_item.balance_policy_id
+ AND policy.tenant_id = definition_item.tenant_id
+SET definition_item.active_flag = FALSE,
+    definition_item.updated_at = CURRENT_TIMESTAMP(6)
+WHERE policy.tenant_id = 'default'
+  AND policy.target_type = 'ALLOWANCE'
+  AND policy.target_code = 'MANAGEMENT_ALLOWANCE'
+  AND definition_item.parameter_key = 'employeeDailyAmount'
+  AND definition_item.deleted_at IS NULL;
+
+INSERT INTO payroll_item_parameter_definition (
+    balance_policy_id, parameter_key, display_name, input_type,
+    required_flag, default_value, options_json,
+    rule_parameter_flag, daily_display_flag, input_source_override_flag,
+    rule_value_resolver_key, display_order, active_flag, tenant_id,
+    created_at, updated_at, deleted_at
+)
+SELECT
+    policy.id, 'managementMonthlyAmount', '当月分（月額）', 'NUMBER',
+    TRUE, '0', NULL,
+    FALSE, FALSE, FALSE,
+    NULL, 10, TRUE, policy.tenant_id,
+    CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6), NULL
+FROM payroll_item_balance_policy policy
+WHERE policy.tenant_id = 'default'
+  AND policy.target_type = 'ALLOWANCE'
+  AND policy.target_code = 'MANAGEMENT_ALLOWANCE'
+  AND policy.deleted_at IS NULL
+ON DUPLICATE KEY UPDATE
+    display_name = VALUES(display_name),
+    input_type = VALUES(input_type),
+    required_flag = VALUES(required_flag),
+    default_value = COALESCE(
+        payroll_item_parameter_definition.default_value,
+        VALUES(default_value)
+    ),
+    rule_parameter_flag = FALSE,
     daily_display_flag = FALSE,
     input_source_override_flag = FALSE,
     rule_value_resolver_key = NULL,

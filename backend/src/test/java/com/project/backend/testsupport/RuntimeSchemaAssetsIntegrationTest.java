@@ -388,14 +388,40 @@ class RuntimeSchemaAssetsIntegrationTest extends ContainerIntegrationTest {
                  AND definition.rule_parameter_flag = TRUE
                  AND definition.deleted_at IS NULL
                 WHERE policy.tenant_id = 'default'
-                  AND policy.target_code IN (
-                      'ATTENDANCE_ATTITUDE',
-                      'MANAGEMENT_ALLOWANCE',
-                      'LEGAL_DEPOSIT'
-                  )
+                  AND policy.target_code IN ('ATTENDANCE_ATTITUDE', 'LEGAL_DEPOSIT')
                   AND policy.application_scope = 'EMPLOYEE_ENROLLMENT'
                   AND policy.deleted_at IS NULL
-                """, Integer.class)).isEqualTo(3);
+                """, Integer.class)).isEqualTo(2);
+        assertThat(jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM allowance_masters allowance
+                JOIN payroll_item_balance_policy policy
+                  ON policy.target_master_id = allowance.id
+                 AND policy.tenant_id = allowance.tenant_id
+                JOIN payroll_item_parameter_definition definition
+                  ON definition.balance_policy_id = policy.id
+                 AND definition.parameter_key = 'managementMonthlyAmount'
+                 AND definition.input_type = 'NUMBER'
+                 AND definition.default_value = '0'
+                 AND definition.active_flag = TRUE
+                 AND definition.deleted_at IS NULL
+                WHERE allowance.tenant_id = 'default'
+                  AND allowance.allowance_code = 'MANAGEMENT_ALLOWANCE'
+                  AND allowance.calculation_type = 'MANUAL'
+                  AND allowance.default_amount = 0
+                  AND policy.target_type = 'ALLOWANCE'
+                  AND policy.application_scope = 'EMPLOYEE_ENROLLMENT'
+                  AND policy.input_source = 'DAILY_REPORT'
+                  AND policy.balance_tracking_flag = TRUE
+                  AND policy.balance_unit = 'AMOUNT'
+                  AND policy.accrual_frequency = 'MONTHLY'
+                  AND policy.accrual_rule_name =
+                      'MONTHS_TIMES_PARAMETER:managementMonthlyAmount'
+                  AND policy.carry_forward_flag = FALSE
+                  AND policy.active_flag = TRUE
+                  AND policy.deleted_at IS NULL
+                  AND allowance.deleted_at IS NULL
+                """, Integer.class)).isEqualTo(1);
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*)
                 FROM payroll_item_balance_policy policy

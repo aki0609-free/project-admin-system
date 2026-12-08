@@ -117,6 +117,64 @@ class PayrollItemBalanceQueryServiceTest {
         assertThat(afterCollection.remainingQuantity()).isEqualByComparingTo("0");
     }
 
+    @Test
+    void findAllowanceBalance_shouldAccrueManagementAllowanceOncePerMonthWithoutCarryForward() {
+        PayrollItemBalancePolicy policy = new PayrollItemBalancePolicy();
+        policy.setId(12L);
+        policy.setTargetType(PayrollItemTargetType.ALLOWANCE);
+        policy.setTargetMasterId(19L);
+        policy.setTargetCode("MANAGEMENT_ALLOWANCE");
+        policy.setBalanceUnit(BalanceUnit.AMOUNT);
+        policy.setAccrualRuleName(
+                "MONTHS_TIMES_PARAMETER:managementMonthlyAmount");
+        policy.setCarryForwardFlag(false);
+        policy.setActiveFlag(true);
+
+        EmployeePayrollItemEnrollment enrollment =
+                new EmployeePayrollItemEnrollment();
+        enrollment.setEmployeeId(10L);
+        enrollment.setBalancePolicyId(12L);
+        enrollment.setEffectiveFrom(LocalDate.of(2026, 10, 31));
+
+        PayrollItemParameterDefinition definition =
+                new PayrollItemParameterDefinition();
+        definition.setDefaultValue("12000");
+
+        when(policyRepository
+                .findByTenantIdAndTargetTypeAndTargetMasterIdAndActiveFlagTrueAndDeletedAtIsNull(
+                        "default", PayrollItemTargetType.ALLOWANCE, 19L
+                )).thenReturn(Optional.of(policy));
+        when(enrollmentRepository
+                .findAllByEmployeeIdAndBalancePolicyIdAndEffectiveFromLessThanEqualAndDeletedAtIsNullOrderByEffectiveFromAsc(
+                        10L, 12L, LocalDate.of(2026, 10, 31)
+                )).thenReturn(List.of(enrollment));
+        when(enrollmentRepository
+                .findAllByEmployeeIdAndBalancePolicyIdAndEffectiveFromLessThanEqualAndDeletedAtIsNullOrderByEffectiveFromAsc(
+                        10L, 12L, LocalDate.of(2026, 11, 30)
+                )).thenReturn(List.of(enrollment));
+        when(parameterDefinitionRepository
+                .findByTenantIdAndBalancePolicyIdAndParameterKeyAndActiveFlagTrueAndDeletedAtIsNull(
+                        "default", 12L, "managementMonthlyAmount"
+                )).thenReturn(Optional.of(definition));
+        when(allowanceRepository.sumQuantity(
+                "default", 10L, 19L, LocalDate.of(2026, 10, 31),
+                LocalDate.of(2026, 10, 31), null
+        )).thenReturn(BigDecimal.ZERO);
+        when(allowanceRepository.sumQuantity(
+                "default", 10L, 19L, LocalDate.of(2026, 10, 31),
+                LocalDate.of(2026, 11, 30), null
+        )).thenReturn(BigDecimal.valueOf(4000));
+
+        PayrollItemBalanceSnapshot result = service.findAllowanceBalance(
+                10L, 19L, LocalDate.of(2026, 11, 15), null
+        );
+
+        assertThat(result.openingQuantity()).isEqualByComparingTo("0");
+        assertThat(result.accruedQuantity()).isEqualByComparingTo("12000");
+        assertThat(result.consumedQuantity()).isEqualByComparingTo("4000");
+        assertThat(result.remainingQuantity()).isEqualByComparingTo("8000");
+    }
+
     @AfterEach
     void tearDown() {
         TenantContext.clear();
