@@ -163,4 +163,62 @@ describe('useDailyReportBilling', () => {
     expect(formModel.jobCode).toBe('')
     expect(formModel.billingRateId).toBeNull()
   })
+
+  it('現場配置の反映完了後に単一の職種を再評価して自動選択する', async () => {
+    const formModel = reactive(
+      createEmptyDailyReportForm(),
+    )
+    const applyingDetail = ref(true)
+
+    billingQueryMock.rates = [
+      rate(101, 'GENERAL_WORK', '一般作業員'),
+    ]
+
+    useDailyReportBilling({
+      visible: ref(true),
+      applyingDetail,
+      formModel,
+    })
+
+    formModel.customerId = 10
+    formModel.customerSiteId = 101
+    formModel.workDate = '2026-11-05'
+
+    await nextTick()
+    expect(formModel.jobCode).toBe('')
+
+    applyingDetail.value = false
+    await nextTick()
+
+    expect(formModel.jobCode).toBe('GENERAL_WORK')
+    expect(formModel.jobName).toBe('一般作業員')
+    expect(formModel.billingRateId).toBe(101)
+  })
+
+  it('現場配置の反映完了後も既存の職種を上書きしない', async () => {
+    const formModel = reactive(
+      createEmptyDailyReportForm(),
+    )
+    const applyingDetail = ref(true)
+    formModel.customerId = 10
+    formModel.customerSiteId = 101
+    formModel.workDate = '2026-11-05'
+    formModel.jobCode = 'DRIVER'
+    formModel.jobName = '運転手'
+
+    billingQueryMock.rates = [
+      rate(101, 'GENERAL_WORK', '一般作業員'),
+    ]
+
+    useDailyReportBilling({
+      visible: ref(true),
+      applyingDetail,
+      formModel,
+    })
+
+    applyingDetail.value = false
+    await nextTick()
+
+    expect(formModel.jobCode).toBe('DRIVER')
+  })
 })

@@ -424,6 +424,25 @@ export const useDailyReportBilling = ({
     },
   )
 
+  /*
+   * 現場配置・配車の反映中は、顧客と現場を順に設定するため
+   * 職種の自動選択を一時的に抑止している。
+   * 請求単価の取得が先に完了している場合、候補自体は変化せず
+   * applicableBillingRates の watch が再実行されないため、
+   * 抑止解除を契機にもう一度だけ整合させる。
+   */
+  watch(
+    applyingDetail,
+    (isApplying, wasApplying) => {
+      if (wasApplying && !isApplying) {
+        reconcileBillingSelection()
+      }
+    },
+    {
+      flush: 'sync',
+    },
+  )
+
   return {
     billingRateLoading:
       billingRateQuery.isFetching,
