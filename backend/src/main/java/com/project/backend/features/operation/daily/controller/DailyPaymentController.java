@@ -7,6 +7,7 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
 
 import com.project.backend.features.operation.daily.dto.DailyPaymentPrintSummaryResponse;
+import com.project.backend.features.operation.daily.dto.DailyPaymentReportDetailResponse;
 import com.project.backend.features.operation.daily.dto.DailyPaymentResponse;
 import com.project.backend.features.operation.daily.service.DailyPaymentService;
 
@@ -24,6 +25,13 @@ public class DailyPaymentController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate paymentDate
     ) {
         return service.findByPaymentDate(paymentDate);
+    }
+
+    @GetMapping("/details")
+    public List<DailyPaymentReportDetailResponse> findDetailsByPaymentDate(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate paymentDate
+    ) {
+        return service.findDetailsByPaymentDate(paymentDate);
     }
 
     @GetMapping("/print-summary")

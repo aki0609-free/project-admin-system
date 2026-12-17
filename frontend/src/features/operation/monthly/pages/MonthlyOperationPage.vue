@@ -5,6 +5,7 @@ import MonthFormField from '@/shared/components/form/base/components/form/MonthF
 import OperationTargetFilterCard from '@/features/operation/shared/components/OperationTargetFilterCard.vue'
 
 import ClosingSummaryCard from '../components/ClosingSummaryCard.vue'
+import MonthlyPaymentTable from '../components/MonthlyPaymentTable.vue'
 import OperationReportTab from '@/features/operation/reportpreview/components/OperationReportTab.vue'
 
 import { useMonthlyOperationPage } from '../composables/useMonthlyOperationPage'
@@ -14,6 +15,9 @@ const {
   activeTab,
   tabs,
   summary,
+  detailRows,
+  detailSummaryRow,
+  unreadyCalculationCount,
   errorMessage,
   leftToolbarItems,
   rightToolbarItems,
@@ -63,6 +67,30 @@ const {
           v-if="active === 'summary'"
           :summary="summary"
         />
+
+        <div v-else-if="active === 'details'">
+          <v-alert
+            type="info"
+            variant="tonal"
+            class="mb-4"
+          >
+            この明細は日報・従業員設定・計算マスターから算出した最新データです。月次締め前でも確認でき、確定帳票の保存値とは異なる場合があります。
+          </v-alert>
+
+          <v-alert
+            v-if="unreadyCalculationCount > 0"
+            type="warning"
+            variant="tonal"
+            class="mb-4"
+          >
+            計算マスターが未準備の従業員が {{ unreadyCalculationCount }} 人います。「計算状態」と「計算エラー」を確認してください。
+          </v-alert>
+
+          <MonthlyPaymentTable
+            :items="detailRows"
+            :summary-row="detailSummaryRow"
+          />
+        </div>
 
         <OperationReportTab
           v-else

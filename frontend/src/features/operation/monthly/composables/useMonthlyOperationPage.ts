@@ -7,21 +7,45 @@ import {
 } from '@/shared/utils/DateUtils'
 
 import { useClosingSummaryQuery } from '../api/useClosingSummaryQuery'
+import { useMonthlyPaymentDetailsQuery } from '../api/useMonthlyPaymentDetailsQuery'
 import { useCloseClosingMutation } from '../api/useCloseClosingMutation'
 import { useRecloseClosingMutation } from '../api/useRecloseClosingMutation'
+import {
+  createMonthlyPaymentRows,
+  createMonthlyPaymentSummaryRow,
+  type MonthlyPaymentTableRow,
+} from './useMonthlyPaymentTableConfig'
 
 export const useMonthlyOperationPage = () => {
   const targetMonth = ref(businessMonthWithOffset(-1))
 
-  const activeTab = ref<'summary' | 'reports'>('summary')
+  const activeTab = ref<'summary' | 'details' | 'reports'>('summary')
   const errorMessage = ref('')
+  const detailRows = ref<MonthlyPaymentTableRow[]>([])
 
   const summaryQuery = useClosingSummaryQuery(targetMonth)
+  const detailsQuery = useMonthlyPaymentDetailsQuery(targetMonth)
 
   const closeMutation = useCloseClosingMutation()
   const recloseMutation = useRecloseClosingMutation()
 
   const summary = computed(() => summaryQuery.summary.value)
+
+  watch(
+    () => detailsQuery.details.value,
+    details => {
+      detailRows.value = createMonthlyPaymentRows(details)
+    },
+    { immediate: true },
+  )
+
+  const detailSummaryRow = computed(() =>
+    createMonthlyPaymentSummaryRow(detailRows.value),
+  )
+
+  const unreadyCalculationCount = computed(() =>
+    detailRows.value.filter(row => row.calculationStatus === '計算未準備').length,
+  )
 
   const isClosed = computed(
     () => summary.value?.closing?.status === 'CLOSED',
@@ -46,6 +70,7 @@ export const useMonthlyOperationPage = () => {
 
   const tabs = [
     { label: '概要', value: 'summary' },
+    { label: '明細', value: 'details' },
     { label: '帳票', value: 'reports' },
   ]
 
@@ -109,7 +134,10 @@ export const useMonthlyOperationPage = () => {
       color: 'secondary',
       disabled: busy.value,
       onClick: async () => {
-        await summaryQuery.refetch()
+        await Promise.all([
+          summaryQuery.refetch(),
+          detailsQuery.refetch(),
+        ])
       },
     },
   ])
@@ -121,6 +149,9 @@ export const useMonthlyOperationPage = () => {
     tabs,
 
     summary,
+    detailRows,
+    detailSummaryRow,
+    unreadyCalculationCount,
     errorMessage,
 
     leftToolbarItems,

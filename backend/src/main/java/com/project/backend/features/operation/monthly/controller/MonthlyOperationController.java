@@ -11,9 +11,11 @@ import org.springframework.web.bind.annotation.RestController;
 import com.project.backend.features.operation.monthly.dto.MonthlyClosingResponse;
 import com.project.backend.features.operation.monthly.dto.MonthlyClosingReportFileResponse;
 import com.project.backend.features.operation.monthly.dto.MonthlyClosingSummaryResponse;
+import com.project.backend.features.operation.monthly.dto.MonthlyPaymentDetailResponse;
 import com.project.backend.features.operation.monthly.service.MonthlyClosingCommandService;
 import com.project.backend.features.operation.monthly.service.MonthlyClosingReportFileService;
 import com.project.backend.features.operation.monthly.service.MonthlySummaryService;
+import com.project.backend.features.operation.monthly.service.MonthlyPaymentDetailService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -23,6 +25,7 @@ import lombok.RequiredArgsConstructor;
 public class MonthlyOperationController {
 
     private final MonthlySummaryService summaryService;
+    private final MonthlyPaymentDetailService paymentDetailService;
     private final MonthlyClosingCommandService closingCommandService;
     private final MonthlyClosingReportFileService reportFileService;
 
@@ -30,6 +33,12 @@ public class MonthlyOperationController {
     public MonthlyClosingSummaryResponse findSummary(
             @RequestParam String targetMonth) {
         return summaryService.findSummary(targetMonth);
+    }
+
+    @GetMapping("/details")
+    public List<MonthlyPaymentDetailResponse> findDetails(
+            @RequestParam String targetMonth) {
+        return paymentDetailService.findDetails(targetMonth);
     }
 
     @PostMapping("/close")

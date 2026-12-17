@@ -20,6 +20,7 @@ import com.project.backend.features.employee.repository.EmployeeContractReposito
 import com.project.backend.features.operation.daily.dto.DailyPaymentDenominationResponse;
 import com.project.backend.features.operation.daily.dto.DailyPaymentPrintDetailResponse;
 import com.project.backend.features.operation.daily.dto.DailyPaymentPrintSummaryResponse;
+import com.project.backend.features.operation.daily.dto.DailyPaymentReportDetailResponse;
 import com.project.backend.features.operation.daily.dto.DailyPaymentResponse;
 import com.project.backend.features.operation.daily.entity.DailyPayment;
 import com.project.backend.features.operation.daily.enums.DailyPaymentStatus;
@@ -42,11 +43,7 @@ public class DailyPaymentService {
             throw new RuntimeException("paymentDate は必須です。");
         }
 
-        List<DailyReport> reports = dailyReportRepository
-                .findByPaymentDateAndApprovalStatusAndDeletedAtIsNullOrderByEmployeeEmployeeCodeAscWorkDateDescIdDesc(
-                        paymentDate,
-                        ApprovalStatus.APPROVED
-                );
+        List<DailyReport> reports = findEligibleReports(paymentDate);
 
         Map<Long, List<DailyReport>> reportsByEmployee = new LinkedHashMap<>();
         for (DailyReport report : reports) {
@@ -58,21 +55,92 @@ public class DailyPaymentService {
                     .add(report);
         }
 
-        Set<Long> dailyPaymentEmployeeIds = employeeContractRepository
-                .findByEmployeeIdInAndDeletedAtIsNull(reportsByEmployee.keySet())
-                .stream()
-                .filter(contract -> contract.getPaymentCycle() == PaymentCycle.DAILY)
-                .map(contract -> contract.getEmployee().getId())
-                .collect(Collectors.toSet());
-
         return reportsByEmployee.entrySet()
                 .stream()
-                .filter(entry -> dailyPaymentEmployeeIds.contains(entry.getKey()))
                 .map(entry -> createGeneratedPayment(paymentDate, entry.getValue()))
                 .sorted((left, right) -> nvlText(left.getEmployeeCode())
                         .compareTo(nvlText(right.getEmployeeCode())))
                 .map(mapper::toResponse)
                 .toList();
+    }
+
+    /**
+     * 選択した支払日に含まれる日次支払対象の日報を、日報1件単位で返す。
+     */
+    public List<DailyPaymentReportDetailResponse> findDetailsByPaymentDate(
+            LocalDate paymentDate
+    ) {
+        if (paymentDate == null) {
+            throw new RuntimeException("paymentDate は必須です。");
+        }
+
+        return findEligibleReports(paymentDate).stream()
+                .map(this::toReportDetail)
+                .toList();
+    }
+
+    private List<DailyReport> findEligibleReports(LocalDate paymentDate) {
+        List<DailyReport> reports = dailyReportRepository
+                .findByPaymentDateAndApprovalStatusAndDeletedAtIsNullOrderByEmployeeEmployeeCodeAscWorkDateDescIdDesc(
+                        paymentDate,
+                        ApprovalStatus.APPROVED
+                );
+
+        if (reports.isEmpty()) {
+            return List.of();
+        }
+
+        Set<Long> employeeIds = reports.stream()
+                .map(report -> report.getEmployee().getId())
+                .collect(Collectors.toSet());
+        Set<Long> dailyPaymentEmployeeIds = employeeContractRepository
+                .findByEmployeeIdInAndDeletedAtIsNull(employeeIds)
+                .stream()
+                .filter(contract -> contract.getPaymentCycle() == PaymentCycle.DAILY)
+                .map(contract -> contract.getEmployee().getId())
+                .collect(Collectors.toSet());
+
+        return reports.stream()
+                .filter(report -> dailyPaymentEmployeeIds.contains(
+                        report.getEmployee().getId()))
+                .toList();
+    }
+
+    private DailyPaymentReportDetailResponse toReportDetail(DailyReport report) {
+        return DailyPaymentReportDetailResponse.builder()
+                .reportId(report.getId())
+                .workDate(report.getWorkDate())
+                .paymentDate(report.getPaymentDate())
+                .employeeId(report.getEmployee().getId())
+                .employeeCode(report.getEmployee().getEmployeeCode())
+                .employeeName(report.getEmployee().getEmployeeName())
+                .customerName(report.getCustomerName())
+                .siteName(report.getSiteName())
+                .jobName(report.getJobName())
+                .workDescription(report.getWorkDescription())
+                .startTime(report.getStartTime())
+                .endTime(report.getEndTime())
+                .breakMinutes(report.getBreakMinutes())
+                .workHours(nvl(report.getWorkHours()))
+                .overtimeHours(nvl(report.getOvertimeHours()))
+                .nightWorkHours(nvl(report.getNightWorkHours()))
+                .holidayWorkHours(nvl(report.getHolidayWorkHours()))
+                .normalPayAmount(nvl(report.getNormalPayAmount()))
+                .overtimePayAmount(nvl(report.getOvertimePayAmount()))
+                .nightPayAmount(nvl(report.getNightPayAmount()))
+                .holidayPayAmount(nvl(report.getHolidayPayAmount()))
+                .allowanceAmount(nvl(report.getAllowanceAmount()))
+                .deductionAmount(nvl(report.getDeductionAmount()))
+                .loanRepaymentAmount(nvl(report.getLoanRepaymentAmount()))
+                .savingAmount(nvl(report.getSavingAmount()))
+                .savingWithdrawalAmount(nvl(report.getSavingWithdrawalAmount()))
+                .estimatedGrossPayAmount(nvl(report.getEstimatedGrossPayAmount()))
+                .estimatedNetPayAmount(nvl(report.getEstimatedNetPayAmount()))
+                .vehicleArrangementType(report.getVehicleArrangementType())
+                .mileage(nvl(report.getMileage()))
+                .passengerCount(report.getPassengerCount())
+                .paidLeaveDays(nvl(report.getPaidLeaveDays()))
+                .build();
     }
 
     @SuppressWarnings("null")

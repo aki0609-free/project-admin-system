@@ -8,6 +8,7 @@ import {
 
 const props = defineProps<{
   items: DailyPaymentTableRow[]
+  summaryRow: Partial<Record<keyof DailyPaymentTableRow, unknown>>
 }>()
 
 const {
@@ -26,5 +27,6 @@ const {
     :items="rows"
     :columns="columns"
     :filter-rules="filterRules"
+    :summary-row="summaryRow"
   />
 </template>

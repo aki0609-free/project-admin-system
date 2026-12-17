@@ -7,6 +7,9 @@ export const dailyPaymentQueryKeys = {
   detail: (id: number) =>
     [...dailyPaymentQueryKeys.all, 'detail', id] as const,
 
+  reportDetails: (paymentDate: string) =>
+    [...dailyPaymentQueryKeys.all, 'report-details', paymentDate] as const,
+
   summary: (paymentDate: string) =>
     [...dailyPaymentQueryKeys.all, 'summary', paymentDate] as const,
 

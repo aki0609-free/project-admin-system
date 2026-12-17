@@ -37,6 +37,17 @@
             />
           </template>
 
+          <template v-if="summaryRow" #[`body.append`]>
+            <tr class="simple-table-summary-row">
+              <td
+                v-for="col in columns"
+                :key="`summary-${String(col.key)}`"
+              >
+                {{ getSummaryCellText(col) }}
+              </td>
+            </tr>
+          </template>
+
           <!-- ===== Total ===== -->
           <template #bottom>
             <SimpleTableTotal :filtered-items="computed(() => filteredItems)" />
@@ -65,6 +76,8 @@ const props = defineProps<{
   columns: SimpleTableColumnDef<T>[]
   filterRules: SimpleTableFilterRule<T>[]
   enableRowClick?: boolean
+  /** Optional, read-only total row rendered after the table body. */
+  summaryRow?: Partial<Record<keyof T, unknown>>
 }>()
 const emit = defineEmits<{
   (e: 'update:items', payload: { id: number; field: keyof T; value: unknown }): void
@@ -102,6 +115,17 @@ const editingCell = ref<{ id: number; key: string } | null>(null)
 
 // computed Functions
 const filteredItems = computed(() => applyFilter(props.items, props.filterRules))
+
+const getSummaryCellText = (column: SimpleTableColumnDef<T>): string => {
+  if (!props.summaryRow) return ''
+
+  const value = props.summaryRow[column.key]
+  if (value == null || value === '') return ''
+
+  return column.formatter
+    ? column.formatter(value, props.summaryRow as T)
+    : String(value)
+}
 
 const DEFAULT_COLUMN_WIDTH = 160
 const getColumnWidth = (width?: string): number => {
@@ -173,6 +197,19 @@ const tableColumns = reactive(
 
 /* ボディ最後の線消す */
 .data-table :deep(tbody td:last-child) {
+  border-right: none;
+}
+
+.data-table :deep(.simple-table-summary-row td) {
+  background: #eef3f8;
+  border-top: 2px solid #64748b;
+  border-right: 1px solid #d7dee7;
+  color: #172033;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.data-table :deep(.simple-table-summary-row td:last-child) {
   border-right: none;
 }
 

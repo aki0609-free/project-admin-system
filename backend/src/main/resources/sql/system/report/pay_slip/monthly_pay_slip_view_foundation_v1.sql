@@ -61,17 +61,52 @@ CREATE TABLE IF NOT EXISTS payroll_calculation_period (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE OR REPLACE VIEW vw_monthly_pay_slip_employee_month AS
+WITH month_period AS (
+    -- 締め行が存在する月は、締め設定の集計期間を正として使用する。
+    SELECT
+        closing.tenant_id,
+        closing.target_month,
+        COALESCE(
+            closing.closing_start_date,
+            CAST(DATE_FORMAT(closing.target_month, '%Y-%m-01') AS DATE)
+        ) AS period_from,
+        COALESCE(
+            closing.closing_end_date,
+            LAST_DAY(closing.target_month)
+        ) AS period_to
+    FROM monthly_closings closing
+    WHERE closing.deleted_at IS NULL
+
+    UNION ALL
+
+    -- 未締め月も月次管理で確認できるよう、承認済み日報から暦月を組み立てる。
+    -- 月次締め行は作成せず、参照時だけ現在の集計対象月として扱う。
+    SELECT
+        report.tenant_id,
+        CAST(DATE_FORMAT(report.work_date, '%Y-%m-01') AS DATE)
+            AS target_month,
+        CAST(DATE_FORMAT(report.work_date, '%Y-%m-01') AS DATE)
+            AS period_from,
+        LAST_DAY(report.work_date) AS period_to
+    FROM daily_report report
+    LEFT JOIN monthly_closings closing
+      ON closing.tenant_id = report.tenant_id
+     AND closing.target_month =
+        CAST(DATE_FORMAT(report.work_date, '%Y-%m-01') AS DATE)
+     AND closing.deleted_at IS NULL
+    WHERE report.deleted_at IS NULL
+      AND report.approval_status = 'APPROVED'
+      AND closing.id IS NULL
+    GROUP BY
+        report.tenant_id,
+        CAST(DATE_FORMAT(report.work_date, '%Y-%m-01') AS DATE),
+        LAST_DAY(report.work_date)
+)
 SELECT
-    mc.tenant_id,
-    mc.target_month,
-    COALESCE(
-        mc.closing_start_date,
-        DATE_FORMAT(mc.target_month, '%Y-%m-01')
-    ) AS period_from,
-    COALESCE(
-        mc.closing_end_date,
-        LAST_DAY(mc.target_month)
-    ) AS period_to,
+    period.tenant_id,
+    period.target_month,
+    period.period_from,
+    period.period_to,
     e.id AS employee_id,
     e.employee_code,
     e.employee_name,
@@ -87,19 +122,13 @@ SELECT
     COALESCE((
         SELECT SUM(daily_source.normal_pay_amount)
         FROM daily_report daily_source
-        WHERE daily_source.tenant_id = mc.tenant_id
+        WHERE daily_source.tenant_id = period.tenant_id
           AND daily_source.employee_id = e.id
           AND daily_source.deleted_at IS NULL
           AND daily_source.approval_status = 'APPROVED'
           AND daily_source.work_date BETWEEN
-              COALESCE(
-                  mc.closing_start_date,
-                  DATE_FORMAT(mc.target_month, '%Y-%m-01')
-              )
-              AND COALESCE(
-                  mc.closing_end_date,
-                  LAST_DAY(mc.target_month)
-              )
+              period.period_from
+              AND period.period_to
     ), 0) AS basic_salary,
     COALESCE(epp.commute_allowance_monthly, 0) AS commute_allowance_monthly,
     CASE
@@ -107,29 +136,29 @@ SELECT
             THEN COALESCE(rtm.tax_amount, 0)
         ELSE 0
     END AS resident_tax
-FROM monthly_closings mc
+FROM month_period period
 JOIN employee e
-  ON e.tenant_id = mc.tenant_id
+  ON e.tenant_id = period.tenant_id
  AND e.deleted_at IS NULL
  AND e.active_flag = TRUE
- AND (e.hire_date IS NULL OR e.hire_date <= COALESCE(mc.closing_end_date, LAST_DAY(mc.target_month)))
- AND (e.resign_date IS NULL OR e.resign_date >= COALESCE(mc.closing_start_date, DATE_FORMAT(mc.target_month, '%Y-%m-01')))
+ AND (e.hire_date IS NULL OR e.hire_date <= period.period_to)
+ AND (e.resign_date IS NULL OR e.resign_date >= period.period_from)
 JOIN employee_contract ec
- ON ec.tenant_id = mc.tenant_id
+ ON ec.tenant_id = period.tenant_id
  AND ec.employee_id = e.id
  AND ec.deleted_at IS NULL
 LEFT JOIN employee_payroll_profile epp
-  ON epp.tenant_id = mc.tenant_id
+  ON epp.tenant_id = period.tenant_id
  AND epp.employee_id = e.id
  AND epp.deleted_at IS NULL
 LEFT JOIN resident_tax_monthly rtm
-  ON rtm.tenant_id = mc.tenant_id
+  ON rtm.tenant_id = period.tenant_id
  AND rtm.employee_id = e.id
- AND rtm.fiscal_year = YEAR(mc.target_month)
-     - CASE WHEN MONTH(mc.target_month) < 6 THEN 1 ELSE 0 END
- AND rtm.month = MONTH(mc.target_month)
+ AND rtm.fiscal_year = YEAR(period.target_month)
+     - CASE WHEN MONTH(period.target_month) < 6 THEN 1 ELSE 0 END
+ AND rtm.month = MONTH(period.target_month)
  AND rtm.deleted_at IS NULL
-WHERE mc.deleted_at IS NULL;
+;
 
 CREATE OR REPLACE VIEW vw_monthly_pay_slip_attendance AS
 SELECT

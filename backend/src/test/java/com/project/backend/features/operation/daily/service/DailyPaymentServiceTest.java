@@ -19,6 +19,7 @@ import com.project.backend.features.employee.enums.PaymentCycle;
 import com.project.backend.features.employee.enums.ApprovalStatus;
 import com.project.backend.features.employee.repository.EmployeeContractRepository;
 import com.project.backend.features.operation.daily.dto.DailyPaymentResponse;
+import com.project.backend.features.operation.daily.dto.DailyPaymentReportDetailResponse;
 import com.project.backend.features.operation.daily.dto.DailyPaymentPrintSummaryResponse;
 import com.project.backend.features.operation.daily.mapper.DailyPaymentMapper;
 
@@ -72,6 +73,46 @@ class DailyPaymentServiceTest {
                 .thenReturn(List.of(contract(10L, PaymentCycle.MONTHLY)));
 
         assertThat(service.findByPaymentDate(paymentDate)).isEmpty();
+    }
+
+    @Test
+    void findDetailsByPaymentDate_shouldReturnOneRowPerApprovedDailyReport() {
+        LocalDate paymentDate = LocalDate.of(2026, 8, 10);
+        DailyReport first = report(10L, "E001", "富陽 太郎", "8000");
+        first.setId(101L);
+        first.setWorkDate(LocalDate.of(2026, 8, 8));
+        first.setPaymentDate(paymentDate);
+        first.setCustomerName("富陽建設");
+        first.setSiteName("第一現場");
+        first.setWorkHours(new BigDecimal("8.00"));
+        first.setAllowanceAmount(new BigDecimal("500"));
+
+        DailyReport second = report(10L, "E001", "富陽 太郎", "6500");
+        second.setId(102L);
+        second.setWorkDate(LocalDate.of(2026, 8, 9));
+        second.setPaymentDate(paymentDate);
+        second.setCustomerName("富陽建設");
+        second.setSiteName("第二現場");
+        second.setWorkHours(new BigDecimal("4.00"));
+
+        when(reportRepository
+                .findByPaymentDateAndApprovalStatusAndDeletedAtIsNullOrderByEmployeeEmployeeCodeAscWorkDateDescIdDesc(
+                        paymentDate,
+                        ApprovalStatus.APPROVED
+                )).thenReturn(List.of(first, second));
+        when(contractRepository.findByEmployeeIdInAndDeletedAtIsNull(anyCollection()))
+                .thenReturn(List.of(contract(10L, PaymentCycle.DAILY)));
+
+        List<DailyPaymentReportDetailResponse> result =
+                service.findDetailsByPaymentDate(paymentDate);
+
+        assertThat(result).hasSize(2);
+        assertThat(result).extracting(DailyPaymentReportDetailResponse::reportId)
+                .containsExactly(101L, 102L);
+        assertThat(result.getFirst().customerName()).isEqualTo("富陽建設");
+        assertThat(result.getFirst().siteName()).isEqualTo("第一現場");
+        assertThat(result.getFirst().workHours()).isEqualByComparingTo("8.00");
+        assertThat(result.getFirst().allowanceAmount()).isEqualByComparingTo("500");
     }
 
     @Test

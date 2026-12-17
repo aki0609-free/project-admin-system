@@ -14,7 +14,8 @@ const {
   activeTab,
   tabs,
 
-  rows,
+  detailRows,
+  detailSummaryRow,
   countText,
 
   employeeCount,
@@ -67,7 +68,8 @@ const {
 
         <DailyPaymentTable
           v-else-if="active === 'details'"
-          :items="rows"
+          :items="detailRows"
+          :summary-row="detailSummaryRow"
         />
 
         <OperationReportTab
