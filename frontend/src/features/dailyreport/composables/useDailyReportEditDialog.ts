@@ -415,11 +415,11 @@ export const useDailyReportEditDialog = (
   }
 
   const previewPayrollItems =
-    async () => {
+    async (hydrateSavedItemMetadata = false) => {
       if (
         !visible.value
         || applyingDetail.value
-        || preserveSavedCalculation()
+        || (preserveSavedCalculation() && !hydrateSavedItemMetadata)
         || formModel.employeeId == null
         || !formModel.workDate.trim()
       ) {
@@ -837,7 +837,7 @@ export const useDailyReportEditDialog = (
           formModel,
           toDailyReportForm(value),
         )
-        preserveSavedPayrollItemsOnNextPreview = false
+        preserveSavedPayrollItemsOnNextPreview = true
 
         formModel.holidayWorkHours =
           nvl(formModel.holidayWorkHours)
@@ -860,6 +860,10 @@ export const useDailyReportEditDialog = (
       // 既存日報は保存時点の値を正として初期表示する。
       // 契約・ルールの現在値による再計算は、利用者が計算入力を
       // 実際に変更した時点から再開する。
+      // 手当・控除は、通常項目を残高管理項目と誤認しないように
+      // 入力可否・残高単位などの表示メタデータだけを再取得する。
+      // merge時には保存済み金額を維持し、概算支給額も更新しない。
+      void previewPayrollItems(true)
     },
     {
       immediate: true,
@@ -1151,6 +1155,9 @@ export const useDailyReportEditDialog = (
         item => item.amount,
       ),
     () => {
+      if (applyingPayrollPreview.value) {
+        return
+      }
       if (!beginCalculationInputEdit()) {
         return
       }
@@ -1172,6 +1179,7 @@ export const useDailyReportEditDialog = (
     },
     {
       deep: true,
+      flush: 'sync',
     },
   )
 
@@ -1181,6 +1189,9 @@ export const useDailyReportEditDialog = (
         item => item.amount,
       ),
     () => {
+      if (applyingPayrollPreview.value) {
+        return
+      }
       if (!beginCalculationInputEdit()) {
         return
       }
@@ -1202,6 +1213,7 @@ export const useDailyReportEditDialog = (
     },
     {
       deep: true,
+      flush: 'sync',
     },
   )
 

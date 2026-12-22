@@ -68,4 +68,27 @@ describe('mergeDailyReportPreviewItems', () => {
     expect(result[0]?.manualOverride).toBe(true)
     expect(result[0]?.overrideReason).toBe('実徴収額')
   })
+
+  it('既存日報の金額を維持しつつ通常項目の残高管理表示を解除する', () => {
+    const result = mergeDailyReportPreviewItems(
+      [item({
+        amount: 1200,
+        balanceTracked: true,
+        balanceUnit: 'COUNT',
+        remainingQuantity: 0,
+      })],
+      [item({
+        amount: 1700,
+        balanceTracked: false,
+        balanceUnit: null,
+        remainingQuantity: 0,
+        quantity: 0,
+      })],
+      true,
+    )
+
+    expect(result[0]?.amount).toBe(1200)
+    expect(result[0]?.balanceTracked).toBe(false)
+    expect(result[0]?.balanceUnit).toBeNull()
+  })
 })
