@@ -2,9 +2,6 @@ package com.project.backend.features.dailyreport.service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.LocalDate;
-import java.time.temporal.TemporalAdjusters;
-import java.util.List;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -21,7 +18,6 @@ import com.project.backend.features.dailyreport.entity.DailyPayRuleSetting;
 import com.project.backend.features.dailyreport.entity.DailyReport;
 import com.project.backend.features.dailyreport.enums.DailyPayComponentType;
 import com.project.backend.features.dailyreport.repository.DailyPayRuleSettingRepository;
-import com.project.backend.features.dailyreport.repository.DailyReportRepository;
 import com.project.backend.features.employee.entity.EmployeeContract;
 import com.project.backend.features.employee.enums.SalaryType;
 import com.project.backend.features.master.payrollitem.service.PayrollMoneyPolicy;
@@ -41,7 +37,6 @@ public class DailyPayComponentCalculationService {
 
     private final DailyPayRuleSettingRepository settingRepository;
     private final RuleExecutionService ruleExecutionService;
-    private final DailyReportRepository dailyReportRepository;
     private final PayrollMoneyPolicy moneyPolicy;
     private final PayrollPolicySettingService payrollPolicySettingService;
 
@@ -63,9 +58,7 @@ public class DailyPayComponentCalculationService {
         PayrollPolicyValues policy = payrollPolicySettingService.resolve(
                 report.getWorkDate()
         );
-        PayTimeBreakdown payTimes = resolvePayTimes(
-                report, employeeId, policy
-        );
+        PayTimeBreakdown payTimes = resolvePayTimes(report);
         Map<String, Object> parameters = parameters(
                 report,
                 contract,
@@ -266,123 +259,16 @@ public class DailyPayComponentCalculationService {
         };
     }
 
-    private PayTimeBreakdown resolvePayTimes(
-            DailyReport report,
-            Long employeeId,
-            PayrollPolicyValues policy
-    ) {
+    private PayTimeBreakdown resolvePayTimes(DailyReport report) {
         BigDecimal regularHours = nvl(report.getWorkHours());
         BigDecimal enteredOvertime = nvl(report.getOvertimeHours());
-        if (employeeId == null || report.getWorkDate() == null) {
-            return splitMonthlyThreshold(
-                    regularHours,
-                    enteredOvertime,
-                    BigDecimal.ZERO,
-                    BigDecimal.ZERO,
-                    policy
-            );
-        }
-
-        LocalDate workDate = report.getWorkDate();
-        LocalDate monthStart = workDate.withDayOfMonth(1);
-        List<DailyReport> previousReports = workDate.equals(monthStart)
-                ? List.of()
-                : dailyReportRepository
-                        .findByEmployeeIdAndWorkDateBetweenAndDeletedAtIsNullOrderByWorkDateAscIdAsc(
-                                employeeId,
-                                monthStart,
-                                workDate.minusDays(1)
-                        );
-
-        BigDecimal priorMonthlyOvertime = BigDecimal.ZERO;
-        BigDecimal priorCurrentWeekHours = BigDecimal.ZERO;
-        LocalDate currentWeekStart = weekStart(workDate, policy);
-        Map<LocalDate, BigDecimal> weeklyHours = new LinkedHashMap<>();
-
-        for (DailyReport previous : previousReports) {
-            LocalDate previousWeekStart = weekStart(
-                    previous.getWorkDate(), policy
-            );
-            BigDecimal weekHours = weeklyHours.getOrDefault(
-                    previousWeekStart,
-                    BigDecimal.ZERO
-            );
-            BigDecimal previousRegular = nvl(previous.getWorkHours());
-            BigDecimal additionalWeeklyOvertime = additionalWeeklyOvertime(
-                    weekHours,
-                    previousRegular,
-                    policy
-            );
-            priorMonthlyOvertime = priorMonthlyOvertime
-                    .add(nvl(previous.getOvertimeHours()))
-                    .add(additionalWeeklyOvertime);
-            BigDecimal previousTotal = previousRegular
-                    .add(nvl(previous.getOvertimeHours()));
-            weeklyHours.put(
-                    previousWeekStart,
-                    weekHours.add(previousTotal)
-            );
-        }
-        priorCurrentWeekHours = weeklyHours.getOrDefault(
-                currentWeekStart,
-                BigDecimal.ZERO
-        );
-
-        return splitMonthlyThreshold(
+        // 日次給与は、日報へ保存された時間区分をそのまま正とする。
+        // 週累計・月累計から通常時間を時間外へ再分類しない。
+        return new PayTimeBreakdown(
                 regularHours,
                 enteredOvertime,
-                priorCurrentWeekHours,
-                priorMonthlyOvertime,
-                policy
+                BigDecimal.ZERO
         );
-    }
-
-    private PayTimeBreakdown splitMonthlyThreshold(
-            BigDecimal regularHours,
-            BigDecimal enteredOvertime,
-            BigDecimal priorWeekHours,
-            BigDecimal priorMonthlyOvertime,
-            PayrollPolicyValues policy
-    ) {
-        BigDecimal weeklyOvertime = additionalWeeklyOvertime(
-                priorWeekHours,
-                regularHours,
-                policy
-        );
-        BigDecimal statutoryOvertime = enteredOvertime.add(weeklyOvertime);
-        BigDecimal remainingWithin60 = policy.monthlyOvertimeThresholdHours()
-                .subtract(priorMonthlyOvertime)
-                .max(BigDecimal.ZERO);
-        BigDecimal within60 = statutoryOvertime.min(remainingWithin60);
-        BigDecimal over60 = statutoryOvertime.subtract(within60);
-        return new PayTimeBreakdown(
-                regularHours.subtract(weeklyOvertime),
-                within60,
-                over60
-        );
-    }
-
-    private BigDecimal additionalWeeklyOvertime(
-            BigDecimal priorWeekHours,
-            BigDecimal currentRegularHours,
-            PayrollPolicyValues policy
-    ) {
-        BigDecimal remainingRegular = policy.weeklyStatutoryHours()
-                .subtract(priorWeekHours)
-                .max(BigDecimal.ZERO);
-        return currentRegularHours
-                .subtract(remainingRegular)
-                .max(BigDecimal.ZERO)
-                .min(currentRegularHours);
-    }
-
-    private LocalDate weekStart(
-            LocalDate date,
-            PayrollPolicyValues policy
-    ) {
-        return date.with(TemporalAdjusters.previousOrSame(
-                policy.weekStartDay()
-        ));
     }
 
     private BigDecimal money(

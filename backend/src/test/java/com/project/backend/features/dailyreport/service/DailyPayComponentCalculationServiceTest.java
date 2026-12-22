@@ -24,7 +24,6 @@ import com.project.backend.features.dailyreport.entity.DailyPayRuleSetting;
 import com.project.backend.features.dailyreport.entity.DailyReport;
 import com.project.backend.features.dailyreport.enums.DailyPayComponentType;
 import com.project.backend.features.dailyreport.repository.DailyPayRuleSettingRepository;
-import com.project.backend.features.dailyreport.repository.DailyReportRepository;
 import com.project.backend.features.employee.entity.EmployeeContract;
 import com.project.backend.features.employee.enums.SalaryType;
 import com.project.backend.features.master.payrollitem.service.PayrollMoneyPolicy;
@@ -38,15 +37,12 @@ class DailyPayComponentCalculationServiceTest {
             mock(DailyPayRuleSettingRepository.class);
     private final RuleExecutionService ruleExecutionService =
             mock(RuleExecutionService.class);
-    private final DailyReportRepository dailyReportRepository =
-            mock(DailyReportRepository.class);
     private final PayrollPolicySettingService payrollPolicySettingService =
             mock(PayrollPolicySettingService.class);
     private final DailyPayComponentCalculationService service =
             new DailyPayComponentCalculationService(
                     repository,
                     ruleExecutionService,
-                    dailyReportRepository,
                     new PayrollMoneyPolicy(),
                     payrollPolicySettingService
             );
@@ -56,11 +52,6 @@ class DailyPayComponentCalculationServiceTest {
         TenantContext.setTenantId("tenant-a");
         when(payrollPolicySettingService.resolve(any(LocalDate.class)))
                 .thenReturn(PayrollPolicyValues.defaults());
-        when(dailyReportRepository
-                .findByEmployeeIdAndWorkDateBetweenAndDeletedAtIsNullOrderByWorkDateAscIdAsc(
-                        any(), any(), any()
-                ))
-                .thenReturn(List.of());
     }
 
     @AfterEach
@@ -199,19 +190,8 @@ class DailyPayComponentCalculationServiceTest {
     }
 
     @Test
-    void weeklyHoursOverForty_shouldBecomeOvertimeFromMondayBasedWeek() {
+    void saturdaySavedRegularHours_shouldRemainNormal() {
         configureFoundationRules();
-        when(dailyReportRepository
-                .findByEmployeeIdAndWorkDateBetweenAndDeletedAtIsNullOrderByWorkDateAscIdAsc(
-                        any(), any(), any()
-                ))
-                .thenReturn(List.of(
-                        previous(LocalDate.of(2026, 8, 3), "8", "0"),
-                        previous(LocalDate.of(2026, 8, 4), "8", "0"),
-                        previous(LocalDate.of(2026, 8, 5), "8", "0"),
-                        previous(LocalDate.of(2026, 8, 6), "8", "0"),
-                        previous(LocalDate.of(2026, 8, 7), "8", "0")
-                ));
 
         DailyReport report = report();
         report.setWorkDate(LocalDate.of(2026, 8, 8));
@@ -222,26 +202,13 @@ class DailyPayComponentCalculationServiceTest {
 
         var amounts = service.calculate(report, contract, 10L);
 
-        assertThat(amounts.normalPayAmount()).isZero();
-        assertThat(amounts.overtimePayAmount())
-                .isEqualByComparingTo("10000");
+        assertThat(amounts.normalPayAmount()).isEqualByComparingTo("8000");
+        assertThat(amounts.overtimePayAmount()).isZero();
     }
 
     @Test
-    void monthlyOvertimeOverSixty_shouldUseFiftyPercentPremium() {
+    void savedOvertime_shouldAlwaysUseNormalOvertimeRate() {
         configureFoundationRules();
-        when(dailyReportRepository
-                .findByEmployeeIdAndWorkDateBetweenAndDeletedAtIsNullOrderByWorkDateAscIdAsc(
-                        any(), any(), any()
-                ))
-                .thenReturn(List.of(
-                        previous(LocalDate.of(2026, 8, 1), "0", "10"),
-                        previous(LocalDate.of(2026, 8, 2), "0", "10"),
-                        previous(LocalDate.of(2026, 8, 3), "0", "10"),
-                        previous(LocalDate.of(2026, 8, 4), "0", "10"),
-                        previous(LocalDate.of(2026, 8, 5), "0", "10"),
-                        previous(LocalDate.of(2026, 8, 6), "0", "10")
-                ));
 
         DailyReport report = report();
         report.setWorkDate(LocalDate.of(2026, 8, 7));
@@ -252,7 +219,7 @@ class DailyPayComponentCalculationServiceTest {
         var amounts = service.calculate(report, hourlyContract("1000"), 10L);
 
         assertThat(amounts.overtimePayAmount())
-                .isEqualByComparingTo("3000");
+                .isEqualByComparingTo("2500");
     }
 
     private void configureFoundationRules() {
@@ -347,18 +314,6 @@ class DailyPayComponentCalculationServiceTest {
         report.setOvertimeHours(new BigDecimal("2"));
         report.setNightWorkHours(new BigDecimal("1"));
         report.setHolidayWorkHours(BigDecimal.ZERO);
-        return report;
-    }
-
-    private DailyReport previous(
-            LocalDate workDate,
-            String workHours,
-            String overtimeHours
-    ) {
-        DailyReport report = new DailyReport();
-        report.setWorkDate(workDate);
-        report.setWorkHours(new BigDecimal(workHours));
-        report.setOvertimeHours(new BigDecimal(overtimeHours));
         return report;
     }
 
