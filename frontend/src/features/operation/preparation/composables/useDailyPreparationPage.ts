@@ -103,6 +103,7 @@ export const useDailyPreparationPage = () => {
 
   const assignmentRows = ref<DailyPreparationAssignmentTableRow[]>([])
   const dispatchRows = ref<DailyPreparationDispatchTableRow[]>([])
+  const saving = ref(false)
 
   const employeesQuery = useEmployeesQuery()
   const customerStore = useCustomerMasterStore()
@@ -364,6 +365,8 @@ export const useDailyPreparationPage = () => {
   }
 
   const save = async () => {
+    if (saving.value) return
+
     // 初回作成の再取得で編集中の行が置き換わっても失われないよう、
     // ヘッダー作成より先に保存内容を固定する。
     const assignmentItems = buildAssignmentSaveItems(assignmentRows.value)
@@ -371,12 +374,18 @@ export const useDailyPreparationPage = () => {
 
     if (assignmentItems.length === 0 && dispatchItems.length === 0) return
 
-    // 初回保存でも配置ヘッダーは一度だけ作成し、同じIDを後続処理へ渡す。
-    const currentPreparation = await ensurePreparation()
-    await saveAssignments(currentPreparation, assignmentItems)
-    await saveDispatches(currentPreparation, dispatchItems)
+    saving.value = true
+    try {
+      // 初回保存でも配置ヘッダーは一度だけ作成し、同じIDを後続処理へ渡す。
+      // 従業員配置・再取得・現場配車保存を直列化し、二重送信を防ぐ。
+      const currentPreparation = await ensurePreparation()
+      await saveAssignments(currentPreparation, assignmentItems)
+      await saveDispatches(currentPreparation, dispatchItems)
 
-    await preparationQuery.refetch()
+      await preparationQuery.refetch()
+    } finally {
+      saving.value = false
+    }
   }
 
   const hasDirtyRows = computed(
@@ -391,7 +400,7 @@ export const useDailyPreparationPage = () => {
       label: activeTab.value === 'assignments' ? '従業員配置保存' : '現場配車保存',
       color: 'success',
       visible: activeTab.value !== 'reports',
-      disabled: !hasDirtyRows.value,
+      disabled: !hasDirtyRows.value || saving.value,
       onClick: save,
     },
   ])

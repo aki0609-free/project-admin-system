@@ -64,6 +64,7 @@ import { fetchDailyReportPreparationDefaults } from '@/features/dailyreport/api/
 import { fetchDailyReportDateSuggestion } from '@/features/dailyreport/api/fetchDailyReportDateSuggestion'
 import { calculateSuggestedPaymentDate } from '@/features/dailyreport/utils/paymentDateSuggestion'
 import { businessDateWithOffset } from '@/shared/utils/DateUtils'
+import { shouldPreserveSavedDailyReportCalculation } from '@/features/dailyreport/utils/dailyReportCalculationLifecycle'
 
 import {
   useDailyReportBilling,
@@ -128,6 +129,7 @@ export const useDailyReportEditDialog = (
   let workDateSuggestionSequence = 0
   let paymentDateSuggestionSequence = 0
   let preserveSavedPayrollItemsOnNextPreview = false
+  let existingReportCalculationPristine = false
 
   let appliedPreparationDefaults: {
     employeeId: number
@@ -315,8 +317,23 @@ export const useDailyReportEditDialog = (
       Math.round(net)
   }
 
-  const calculateWorkTimes = () => {
+  const preserveSavedCalculation = () =>
+    shouldPreserveSavedDailyReportCalculation(
+      formModel.id,
+      existingReportCalculationPristine,
+    )
+
+  const beginCalculationInputEdit = () => {
     if (applyingDetail.value) {
+      return false
+    }
+
+    existingReportCalculationPristine = false
+    return true
+  }
+
+  const calculateWorkTimes = () => {
+    if (!beginCalculationInputEdit()) {
       return
     }
 
@@ -402,6 +419,7 @@ export const useDailyReportEditDialog = (
       if (
         !visible.value
         || applyingDetail.value
+        || preserveSavedCalculation()
         || formModel.employeeId == null
         || !formModel.workDate.trim()
       ) {
@@ -450,6 +468,7 @@ export const useDailyReportEditDialog = (
     if (
       !visible.value
       || applyingDetail.value
+      || preserveSavedCalculation()
       || formModel.employeeId == null
       || !formModel.workDate.trim()
     ) {
@@ -564,6 +583,7 @@ export const useDailyReportEditDialog = (
     saveError.value = ''
     paymentDateManuallyEdited.value = false
     preserveSavedPayrollItemsOnNextPreview = false
+    existingReportCalculationPristine = false
 
     preparationDefaultsSequence += 1
     appliedPreparationDefaults = null
@@ -800,11 +820,24 @@ export const useDailyReportEditDialog = (
       applyingDetail.value = true
       try {
         saveError.value = ''
+        existingReportCalculationPristine = true
+
+        if (payrollItemsPreviewTimer) {
+          clearTimeout(payrollItemsPreviewTimer)
+          payrollItemsPreviewTimer = undefined
+        }
+        if (estimatedPayPreviewTimer) {
+          clearTimeout(estimatedPayPreviewTimer)
+          estimatedPayPreviewTimer = undefined
+        }
+        payrollItemsPreviewSequence += 1
+        estimatedPayPreviewSequence += 1
+
         Object.assign(
           formModel,
           toDailyReportForm(value),
         )
-        preserveSavedPayrollItemsOnNextPreview = true
+        preserveSavedPayrollItemsOnNextPreview = false
 
         formModel.holidayWorkHours =
           nvl(formModel.holidayWorkHours)
@@ -824,12 +857,9 @@ export const useDailyReportEditDialog = (
         applyingDetail.value = false
       }
 
-      /*
-       * 編集データの保存済み時間を維持する。
-       */
-      recalculateEstimatedPay()
-      scheduleEstimatedPayPreview()
-      schedulePayrollItemPreview()
+      // 既存日報は保存時点の値を正として初期表示する。
+      // 契約・ルールの現在値による再計算は、利用者が計算入力を
+      // 実際に変更した時点から再開する。
     },
     {
       immediate: true,
@@ -843,8 +873,10 @@ export const useDailyReportEditDialog = (
         return
       }
 
-      recalculateEstimatedPay()
-      scheduleEstimatedPayPreview()
+      if (!preserveSavedCalculation()) {
+        recalculateEstimatedPay()
+        scheduleEstimatedPayPreview()
+      }
       applySuggestedPaymentDate()
     },
     {
@@ -895,7 +927,9 @@ export const useDailyReportEditDialog = (
         formModel.savingWithdrawalAmount = 0
       }
 
-      recalculateEstimatedPay()
+      if (!preserveSavedCalculation()) {
+        recalculateEstimatedPay()
+      }
     },
     {
       immediate: true,
@@ -1032,6 +1066,9 @@ export const useDailyReportEditDialog = (
       formModel.loanRepaymentAmount,
     ],
     () => {
+      if (!beginCalculationInputEdit()) {
+        return
+      }
       recalculateEstimatedPay()
       scheduleEstimatedPayPreview()
     },
@@ -1056,7 +1093,12 @@ export const useDailyReportEditDialog = (
       formModel.passengerCount,
       formModel.paidLeaveDays,
     ],
-    schedulePayrollItemPreview,
+    () => {
+      if (!beginCalculationInputEdit()) {
+        return
+      }
+      schedulePayrollItemPreview()
+    },
   )
 
   watch(
@@ -1067,6 +1109,10 @@ export const useDailyReportEditDialog = (
     ),
     () => {
       if (applyingPayrollPreview.value) {
+        return
+      }
+
+      if (!beginCalculationInputEdit()) {
         return
       }
 
@@ -1088,6 +1134,10 @@ export const useDailyReportEditDialog = (
         return
       }
 
+      if (!beginCalculationInputEdit()) {
+        return
+      }
+
       schedulePayrollItemPreview()
     },
     {
@@ -1101,6 +1151,9 @@ export const useDailyReportEditDialog = (
         item => item.amount,
       ),
     () => {
+      if (!beginCalculationInputEdit()) {
+        return
+      }
       formModel.allowanceAmount =
         formModel.allowances.reduce(
           (
@@ -1128,6 +1181,9 @@ export const useDailyReportEditDialog = (
         item => item.amount,
       ),
     () => {
+      if (!beginCalculationInputEdit()) {
+        return
+      }
       formModel.deductionAmount =
         formModel.deductions.reduce(
           (
@@ -1250,7 +1306,9 @@ export const useDailyReportEditDialog = (
     formModel.holidayWorkHours =
       nvl(formModel.holidayWorkHours)
 
-    recalculateEstimatedPay()
+    if (!preserveSavedCalculation()) {
+      recalculateEstimatedPay()
+    }
     applyCustomerSnapshot()
 
     if (

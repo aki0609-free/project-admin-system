@@ -68,4 +68,108 @@ describe('useDailyPreparationDispatchTableConfig', () => {
     expect(columns.value.find(column => column.key === 'otherAmount')?.editable)
       .toBe(true)
   })
+
+  it('保存後の再取得でIDが付いた行を新規行のままにしない', () => {
+    const assignment = {
+      id: 10,
+      employeeId: 10,
+      customerId: 20,
+      customerSiteId: 30,
+      customerName: '顧客A',
+      siteName: '現場A',
+    } as DailyPreparationAssignmentTableRow
+
+    const current = {
+      id: -3010,
+      dispatchId: null,
+      customerId: 20,
+      customerSiteId: 30,
+      customerName: '顧客A',
+      siteName: '現場A',
+      distanceFromCompanyKm: 12.5,
+      vehicleCount: 2,
+      otherAmount: 0,
+      note: '',
+      _isNew: true,
+      _isUpdated: false,
+      _isDeleted: false,
+      raw: null,
+    }
+
+    const [row] = createDispatchRowsFromAssignments(
+      [assignment],
+      [{
+        id: 40,
+        preparationId: 50,
+        customerId: 20,
+        customerSiteId: 30,
+        customerName: '顧客A',
+        siteName: '現場A',
+        distanceFromCompanyKm: 12.5,
+        vehicleCount: 2,
+        otherAmount: 0,
+        note: null,
+      }],
+      [current],
+    )
+
+    expect(row).toEqual(expect.objectContaining({
+      id: 40,
+      dispatchId: 40,
+      vehicleCount: 2,
+      _isNew: false,
+      _isUpdated: false,
+    }))
+  })
+
+  it('再取得中も未保存の編集値を維持して更新行へ正規化する', () => {
+    const assignment = {
+      id: 10,
+      employeeId: 10,
+      customerId: 20,
+      customerSiteId: 30,
+      customerName: '顧客A',
+      siteName: '現場A',
+    } as DailyPreparationAssignmentTableRow
+
+    const [row] = createDispatchRowsFromAssignments(
+      [assignment],
+      [{
+        id: 40,
+        preparationId: 50,
+        customerId: 20,
+        customerSiteId: 30,
+        customerName: '顧客A',
+        siteName: '現場A',
+        distanceFromCompanyKm: 12.5,
+        vehicleCount: 0,
+        otherAmount: 0,
+        note: null,
+      }],
+      [{
+        id: -3010,
+        dispatchId: null,
+        customerId: 20,
+        customerSiteId: 30,
+        customerName: '顧客A',
+        siteName: '現場A',
+        distanceFromCompanyKm: 12.5,
+        vehicleCount: 3,
+        otherAmount: 0,
+        note: '',
+        _isNew: true,
+        _isUpdated: false,
+        _isDeleted: false,
+        raw: null,
+      }],
+    )
+
+    expect(row).toEqual(expect.objectContaining({
+      id: 40,
+      dispatchId: 40,
+      vehicleCount: 3,
+      _isNew: false,
+      _isUpdated: true,
+    }))
+  })
 })

@@ -141,6 +141,17 @@ export const createDispatchRowsFromAssignments = (
       current?.distanceFromCompanyKm ??
       getDistanceFromSiteId(siteId)
 
+    const currentDiffersFromSaved = Boolean(
+      dispatch
+      && current
+      && (
+        current.distanceFromCompanyKm !== dispatch.distanceFromCompanyKm
+        || current.vehicleCount !== dispatch.vehicleCount
+        || current.otherAmount !== dispatch.otherAmount
+        || current.note !== (dispatch.note ?? '')
+      ),
+    )
+
     return {
       id: dispatch?.id ?? current?.id ?? -Number(`${siteId}${assignment.employeeId}`),
 
@@ -157,8 +168,12 @@ export const createDispatchRowsFromAssignments = (
       otherAmount: current?.otherAmount ?? dispatch?.otherAmount ?? 0,
       note: current?.note ?? dispatch?.note ?? '',
 
-      _isNew: current?._isNew ?? false,
-      _isUpdated: current?._isUpdated ?? false,
+      // 再取得でサーバーIDが返った行は保存済みである。
+      // 編集中の値は維持しつつ、「IDあり・新規行」の矛盾状態を作らない。
+      _isNew: dispatch == null && (current?._isNew ?? false),
+      _isUpdated:
+        current?._isUpdated
+        || Boolean(current?._isNew && currentDiffersFromSaved),
       _isDeleted: current?._isDeleted ?? false,
 
       raw: dispatch,
