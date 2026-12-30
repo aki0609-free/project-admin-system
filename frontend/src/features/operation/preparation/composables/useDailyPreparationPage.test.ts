@@ -5,12 +5,42 @@ import type { DailyPreparationDispatchTableRow } from './useDailyPreparationDisp
 import {
   buildAssignmentSaveItems,
   buildDispatchSaveItems,
+  canDiscardUnsavedChanges,
   preparationForTargetDate,
   resetAssignmentRowValues,
+  UNSAVED_CHANGES_MESSAGE,
 } from './useDailyPreparationPage'
 import type { DailyPreparationResponse } from '../types/dailyPreparationApiTypes'
 
 describe('useDailyPreparationPage save snapshots', () => {
+  it('未保存の変更がなければ確認せずに移動できる', () => {
+    let confirmCalled = false
+
+    const allowed = canDiscardUnsavedChanges(false, () => {
+      confirmCalled = true
+      return false
+    })
+
+    expect(allowed).toBe(true)
+    expect(confirmCalled).toBe(false)
+  })
+
+  it('未保存の変更を破棄しない場合は移動を中止する', () => {
+    let receivedMessage = ''
+
+    const allowed = canDiscardUnsavedChanges(true, (message) => {
+      receivedMessage = message
+      return false
+    })
+
+    expect(allowed).toBe(false)
+    expect(receivedMessage).toBe(UNSAVED_CHANGES_MESSAGE)
+  })
+
+  it('未保存の変更を破棄する場合は移動できる', () => {
+    expect(canDiscardUnsavedChanges(true, () => true)).toBe(true)
+  })
+
   it('選択日と異なる日の配置データを画面へ流用しない', () => {
     const preparation = {
       id: 1,

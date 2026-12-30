@@ -11,6 +11,7 @@ import { useDailyPreparationPage } from '../composables/useDailyPreparationPage'
 
 const {
   targetDate,
+  saving,
   activeTab,
   tabs,
 
@@ -37,6 +38,7 @@ const {
         <v-card-text class="preparation-search-card__content">
           <DateFormField
             v-model="targetDate"
+            :disabled="saving"
             class="preparation-search-control"
             label="対象日"
             variant="outlined"

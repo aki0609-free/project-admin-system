@@ -106,15 +106,20 @@ public class DailyPreparationService {
         DailyPreparation preparation = findPreparation(request.getPreparationId());
         Employee employee = findEmployee(request.getEmployeeId());
 
-        if (assignmentRepository.existsByPreparationIdAndEmployeeIdAndDeletedAtIsNull(
-                preparation.getId(),
-                employee.getId())) {
+        // 論理削除済みの行も一意制約の対象となるため、再登録では同じ行を復元する。
+        DailyPreparationAssignment entity = assignmentRepository
+                .findIncludingDeleted(preparation.getTenantId(), preparation.getId(), employee.getId())
+                .orElse(null);
+        if (entity != null && entity.getDeletedAt() == null) {
             throw new IllegalArgumentException("この従業員の配置は既に存在します。");
         }
 
-        DailyPreparationAssignment entity = new DailyPreparationAssignment();
+        if (entity == null) {
+            entity = new DailyPreparationAssignment();
+        }
 
         applyAssignment(request, entity, preparation, employee);
+        entity.setDeletedAt(null);
 
         DailyPreparationAssignment saved = assignmentRepository.save(entity);
         synchronizeDailyReportPlacement(preparation, saved);

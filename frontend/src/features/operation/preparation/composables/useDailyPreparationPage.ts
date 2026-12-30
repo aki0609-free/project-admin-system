@@ -1,4 +1,5 @@
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
 import type { ToolbarItem } from '@/shared/components/toolbar/types/types'
 import { useEmployeesQuery } from '@/features/employees/api/useEmployeesQuery'
 import { useDailyPreparationQuery } from '../api/useDailyPreparationQuery'
@@ -20,6 +21,14 @@ import {
 } from './useDailyPreparationDispatchTableConfig'
 import { useCustomerMasterStore } from '@/features/customer/store/useCustomerMasterStore'
 import { businessDateWithOffset } from '@/shared/utils/DateUtils'
+
+export const UNSAVED_CHANGES_MESSAGE =
+  '保存していない変更があります。変更を破棄して移動しますか？'
+
+export const canDiscardUnsavedChanges = (
+  hasUnsavedChanges: boolean,
+  confirmDiscard: (message: string) => boolean = (message) => window.confirm(message),
+) => !hasUnsavedChanges || confirmDiscard(UNSAVED_CHANGES_MESSAGE)
 
 const toNullableNumber = (value: unknown): number | null => {
   if (value == null || value === '') return null
@@ -394,6 +403,32 @@ export const useDailyPreparationPage = () => {
       dispatchRows.value.some((row) => row._isNew || row._isUpdated || row._isDeleted),
   )
 
+  const canLeave = () => !saving.value && canDiscardUnsavedChanges(hasDirtyRows.value)
+
+  const guardedTargetDate = computed({
+    get: () => targetDate.value,
+    set: (nextTargetDate: string) => {
+      if (
+        nextTargetDate === targetDate.value ||
+        !canLeave()
+      ) return
+
+      targetDate.value = nextTargetDate
+    },
+  })
+
+  const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+    if (!saving.value && !hasDirtyRows.value) return
+
+    event.preventDefault()
+    event.returnValue = ''
+  }
+
+  onMounted(() => window.addEventListener('beforeunload', handleBeforeUnload))
+  onBeforeUnmount(() => window.removeEventListener('beforeunload', handleBeforeUnload))
+
+  onBeforeRouteLeave(canLeave)
+
   const leftToolbarItems = computed<ToolbarItem[]>(() => [
     {
       type: 'button',
@@ -406,7 +441,8 @@ export const useDailyPreparationPage = () => {
   ])
 
   return {
-    targetDate,
+    targetDate: guardedTargetDate,
+    saving,
     activeTab,
     tabs: [
       { label: '従業員配置', value: 'assignments' },

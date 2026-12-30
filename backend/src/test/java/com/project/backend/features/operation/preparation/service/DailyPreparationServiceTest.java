@@ -3,8 +3,10 @@ package com.project.backend.features.operation.preparation.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.any;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -73,6 +75,70 @@ class DailyPreparationServiceTest {
                 new DailyPreparationMapper(),
                 Clock.fixed(NOW, ZoneOffset.UTC)
         );
+    }
+
+    @Test
+    void bulkSaveAssignments_shouldRestoreDeletedAssignmentWithNewValues() {
+        DailyPreparation preparation = preparation(1L);
+        Employee employee = employee(10L);
+        Customer customer = customer(20L, "顧客A");
+        CustomerSite site = site(30L, 20L, "現場A");
+        DailyPreparationAssignment deleted = new DailyPreparationAssignment();
+        deleted.setId(11L);
+        deleted.setPreparationId(1L);
+        deleted.setEmployeeId(10L);
+        deleted.setCustomerSiteId(99L);
+        deleted.setWorkDescription("削除前の内容");
+        deleted.setDeletedAt(NOW.minusSeconds(60));
+
+        DailyPreparationAssignmentBulkSaveItemRequest item =
+                new DailyPreparationAssignmentBulkSaveItemRequest();
+        item.setEmployeeId(10L);
+        item.setCustomerId(20L);
+        item.setCustomerSiteId(30L);
+        item.setWorkDescription("再入力した内容");
+        item.setNewFlag(true);
+        DailyPreparationAssignmentBulkSaveRequest request =
+                new DailyPreparationAssignmentBulkSaveRequest();
+        request.setPreparationId(1L);
+        request.setItems(List.of(item));
+
+        when(preparationRepository.findByIdAndDeletedAtIsNull(1L))
+                .thenReturn(Optional.of(preparation));
+        when(employeeRepository.findByIdAndDeletedAtIsNull(10L))
+                .thenReturn(Optional.of(employee));
+        when(customerRepository.findByIdAndDeletedAtIsNull(20L))
+                .thenReturn(Optional.of(customer));
+        when(siteRepository.findByIdAndDeletedAtIsNull(30L))
+                .thenReturn(Optional.of(site));
+        when(assignmentRepository.findIncludingDeleted("default", 1L, 10L))
+                .thenReturn(Optional.of(deleted));
+        when(assignmentRepository.save(deleted)).thenReturn(deleted);
+        when(assignmentRepository.findByPreparationIdAndDeletedAtIsNullOrderByEmployeeCodeAscIdAsc(1L))
+                .thenReturn(List.of(deleted));
+
+        service.bulkSaveAssignments(request);
+
+        verify(assignmentRepository).save(deleted);
+        assertThat(deleted.getId()).isEqualTo(11L);
+        assertThat(deleted.getDeletedAt()).isNull();
+        assertThat(deleted.getCustomerSiteId()).isEqualTo(30L);
+        assertThat(deleted.getWorkDescription()).isEqualTo("再入力した内容");
+    }
+
+    @Test
+    void createAssignment_shouldNotOverwriteActiveAssignment() {
+        when(preparationRepository.findByIdAndDeletedAtIsNull(1L))
+                .thenReturn(Optional.of(preparation(1L)));
+        when(employeeRepository.findByIdAndDeletedAtIsNull(10L))
+                .thenReturn(Optional.of(employee(10L)));
+        when(assignmentRepository.findIncludingDeleted("default", 1L, 10L))
+                .thenReturn(Optional.of(new DailyPreparationAssignment()));
+
+        assertThatThrownBy(() -> service.createAssignment(assignmentRequest(1L, 10L, 20L, 30L)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("配置は既に存在します");
+        verify(assignmentRepository, never()).save(any(DailyPreparationAssignment.class));
     }
 
     @Test
